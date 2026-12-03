@@ -1770,6 +1770,316 @@ def reverter_ao_excluir_atendimento_enfermaria(sender, instance, **kwargs):
         pass
 
 
+class StatusContrato(models.TextChoices):
+    VIGENTE = 'vigente', 'Vigente'
+    EM_RENOVACAO = 'em_renovacao', 'Em Renovação'
+    SUSPENSO = 'suspenso', 'Suspenso'
+    ENCERRADO = 'encerrado', 'Encerrado'
+
+
+class Contrato(models.Model):
+    """
+    Controle de Contratos da Gestão Contratual do SEAMI
+    (objeto, nº do contrato, nº processo SEI, valor mensal, valor anual,
+    número do empenho e faturas vinculadas).
+    """
+    numero_contrato = models.CharField(
+        max_length=100,
+        verbose_name='Nº do Contrato'
+    )
+    numero_processo_sei = models.CharField(
+        max_length=120,
+        blank=True,
+        default='',
+        verbose_name='Nº Processo SEI'
+    )
+    objeto = models.TextField(
+        verbose_name='Objeto do Contrato'
+    )
+    empresa_contratada = models.CharField(
+        max_length=200,
+        blank=True,
+        default='',
+        verbose_name='Empresa / Fornecedor'
+    )
+    valor_mensal = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=0,
+        verbose_name='Valor Mensal (R$)'
+    )
+    valor_anual = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=0,
+        verbose_name='Valor Anual (R$)'
+    )
+    numero_empenho = models.CharField(
+        max_length=120,
+        blank=True,
+        default='',
+        verbose_name='Número do Empenho'
+    )
+    data_inicio = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name='Início da Vigência'
+    )
+    data_fim = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name='Término da Vigência'
+    )
+    status = models.CharField(
+        max_length=25,
+        choices=StatusContrato.choices,
+        default=StatusContrato.VIGENTE,
+        verbose_name='Status'
+    )
+    observacoes = models.TextField(
+        blank=True,
+        default='',
+        verbose_name='Observações'
+    )
+    registrado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='contratos_registrados',
+        verbose_name='Registrado por'
+    )
+    registrado_por_nome = models.CharField(
+        max_length=150,
+        blank=True,
+        default='',
+        verbose_name='Registrado por (Nome)'
+    )
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Contrato'
+        verbose_name_plural = 'Contratos'
+        ordering = ['-criado_em', 'numero_contrato']
+
+    def save(self, *args, **kwargs):
+        if self.registrado_por_id and self.registrado_por:
+            self.registrado_por_nome = extrair_nome_usuario(self.registrado_por)
+        super().save(*args, **kwargs)
+
+    @property
+    def registrado_por_display(self):
+        if self.registrado_por_id and self.registrado_por:
+            return extrair_nome_usuario(self.registrado_por) or self.registrado_por_nome
+        return self.registrado_por_nome or ''
+
+    def __str__(self):
+        return f"Contrato {self.numero_contrato} — {self.objeto[:60]}"
+
+
+class StatusFaturaContrato(models.TextChoices):
+    PENDENTE = 'pendente', 'Pendente / A Conferir'
+    ATESTADA = 'atestada', 'Atestada'
+    PAGA = 'paga', 'Paga / Liquidada'
+    GLOSADA = 'glosada', 'Com Glosa / Divergência'
+
+
+class FaturaContrato(models.Model):
+    """
+    Faturas / Notas Fiscais vinculadas a um Contrato na Gestão Contratual.
+    """
+    contrato = models.ForeignKey(
+        Contrato,
+        on_delete=models.CASCADE,
+        related_name='faturas',
+        verbose_name='Contrato'
+    )
+    competencia = models.CharField(
+        max_length=40,
+        verbose_name='Competência / Mês de Referência'
+    )
+    numero_fatura = models.CharField(
+        max_length=100,
+        verbose_name='Nº da Fatura / Nota Fiscal'
+    )
+    numero_empenho = models.CharField(
+        max_length=120,
+        blank=True,
+        default='',
+        verbose_name='Número do Empenho (Opcional)'
+    )
+    valor = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=0,
+        verbose_name='Valor da Fatura (R$)'
+    )
+    data_emissao = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name='Data de Emissão'
+    )
+    data_vencimento = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name='Data de Vencimento'
+    )
+    data_pagamento = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name='Data de Pagamento'
+    )
+    status = models.CharField(
+        max_length=25,
+        choices=StatusFaturaContrato.choices,
+        default=StatusFaturaContrato.PENDENTE,
+        verbose_name='Situação da Fatura'
+    )
+    observacao = models.TextField(
+        blank=True,
+        default='',
+        verbose_name='Observação'
+    )
+    documento = models.FileField(
+        upload_to='attachments/faturas/',
+        max_length=500,
+        blank=True,
+        null=True,
+        verbose_name='Arquivo da Fatura / NF'
+    )
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Fatura de Contrato'
+        verbose_name_plural = 'Faturas de Contratos'
+        ordering = ['-data_emissao', '-id']
+
+    def __str__(self):
+        return f"Fatura {self.numero_fatura} ({self.competencia}) — {self.contrato.numero_contrato}"
+
+
+class AnexoContrato(models.Model):
+    """
+    Documentos e anexos vinculados a um Contrato (termo contratual, aditivos,
+    nota de empenho, certidões, etc.).
+    """
+    contrato = models.ForeignKey(
+        Contrato,
+        on_delete=models.CASCADE,
+        related_name='anexos',
+        verbose_name='Contrato'
+    )
+    arquivo = models.FileField(
+        upload_to='attachments/contratos/',
+        max_length=500,
+        verbose_name='Arquivo Anexo'
+    )
+    nome_arquivo = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        verbose_name='Nome do Arquivo'
+    )
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Anexo de Contrato'
+        verbose_name_plural = 'Anexos de Contratos'
+        ordering = ['-criado_em', '-id']
+
+    def save(self, *args, **kwargs):
+        if not self.nome_arquivo and self.arquivo:
+            import os
+            self.nome_arquivo = os.path.basename(self.arquivo.name)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.nome_arquivo or 'Anexo'} — Contrato {self.contrato.numero_contrato}"
+
+
+class RegistroNutricao(models.Model):
+    """
+    Contagem diária de crianças por refeição (Colação, Almoço, Lanche e Jantar)
+    realizada pelas nutricionistas para conferência mensal com a Nota Fiscal,
+    atendendo ao mesmo calendário das chamadas (dias úteis e feriados/recessos).
+    """
+    data = models.DateField(
+        unique=True,
+        db_index=True,
+        verbose_name='Data da Contagem'
+    )
+    colacao = models.PositiveIntegerField(
+        default=0,
+        verbose_name='Colação (Qtd. Crianças)'
+    )
+    almoco = models.PositiveIntegerField(
+        default=0,
+        verbose_name='Almoço (Qtd. Crianças)'
+    )
+    lanche = models.PositiveIntegerField(
+        default=0,
+        verbose_name='Lanche (Qtd. Crianças)'
+    )
+    jantar = models.PositiveIntegerField(
+        default=0,
+        verbose_name='Jantar (Qtd. Crianças)'
+    )
+    observacao = models.TextField(
+        blank=True,
+        default='',
+        verbose_name='Observações'
+    )
+    registrado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='registros_nutricao',
+        verbose_name='Registrado por'
+    )
+    registrado_por_nome = models.CharField(
+        max_length=150,
+        blank=True,
+        default='',
+        verbose_name='Registrado por (Nome)'
+    )
+    modificado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='registros_nutricao_modificados',
+        verbose_name='Última modificação por'
+    )
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Registro de Nutrição'
+        verbose_name_plural = 'Registros de Nutrição'
+        ordering = ['-data']
+
+    def save(self, *args, **kwargs):
+        if self.registrado_por_id and self.registrado_por:
+            self.registrado_por_nome = extrair_nome_usuario(self.registrado_por)
+        super().save(*args, **kwargs)
+
+    @property
+    def total_dia(self):
+        return (self.colacao or 0) + (self.almoco or 0) + (self.lanche or 0) + (self.jantar or 0)
+
+    @property
+    def registrado_por_display(self):
+        if self.registrado_por_id and self.registrado_por:
+            return extrair_nome_usuario(self.registrado_por) or self.registrado_por_nome
+        return self.registrado_por_nome or ''
+
+    def __str__(self):
+        return f"Nutrição {self.data.strftime('%d/%m/%Y')} — Total: {self.total_dia} refeições"
+
+
 @receiver(pre_save, sender=DiaNaoLetivo)
 def capturar_estado_anterior_feriado(sender, instance, **kwargs):
     """
@@ -1809,6 +2119,13 @@ def limpar_presencas_em_dia_nao_letivo(sender, instance, **kwargs):
 
     regs_qs.delete()
     diarios_qs.delete()
+
+    # Em feriados gerais (toda a creche), garante também que não haja contagem de nutrição no feriado
+    if not instance.turma_id:
+        RegistroNutricao.objects.filter(
+            data__gte=instance.data_inicio,
+            data__lte=instance.data_fim
+        ).delete()
 
     # Define janela abrangente (incluindo datas antigas caso o feriado tenha sido editado)
     old_inst = getattr(instance, '_old_instance', None)
@@ -1894,6 +2211,8 @@ def preservar_nome_ao_excluir_usuario(sender, instance, **kwargs):
         RegistroAmamentacao,
         RegistroExtracao,
         DiaNaoLetivo,
+        Contrato,
+        RegistroNutricao,
     ):
         model_cls.objects.filter(registrado_por=instance).update(registrado_por_nome=nome_texto)
 

@@ -128,14 +128,15 @@ def build_dashboard_context(request):
         sem_turma_vinculada = False
         all_active_students_dropdown = Aluno.objects.ativos().select_related('turma', 'orgao', 'orgao_responsavel', 'orgao_responsavel_2').order_by('nome')
 
-    # Base de alunos matriculados ativos DENTRO DO PERÍODO FILTRADO (date_start a date_end):
-    # - Data de entrada anterior ou igual ao fim do período (exclui matrículas de meses posteriores, ex: Novembro ao filtrar Outubro)
-    # - Sem desligamento ou com desligamento posterior ao início do período
+    # Base de alunos matriculados DENTRO DO PERÍODO FILTRADO (date_start a date_end):
+    # - Data de entrada anterior ou igual ao fim do período (exclui matrículas de meses posteriores)
+    # - Inclui alunos ativos no período, novas matrículas do período e alunos desligados durante/após o período
     filtro_periodo_alunos = (
         (Q(data_entrada__isnull=True) | Q(data_entrada__lte=date_end)) &
         (
-            (Q(ativo=True) & (Q(data_desligamento__isnull=True) | Q(data_desligamento__gt=date_start))) |
-            (Q(data_desligamento__isnull=False) & Q(data_desligamento__gt=date_start))
+            (Q(ativo=True) & (Q(data_desligamento__isnull=True) | Q(data_desligamento__gte=date_start))) |
+            (Q(data_desligamento__isnull=False) & Q(data_desligamento__gte=date_start)) |
+            (Q(data_entrada__isnull=False) & Q(data_entrada__gte=date_start) & Q(data_entrada__lte=date_end))
         )
     )
     alunos_periodo_qs = Aluno.objects.filter(filtro_periodo_alunos).select_related(
@@ -149,7 +150,7 @@ def build_dashboard_context(request):
 
     all_active_students = alunos_periodo_qs
 
-    # Filtro adicional de sala e criança para o card "Total Geral de Alunos" (Quantidade máxima no período)
+    # Filtro adicional de sala e criança para os cards do topo do Painel Geral
     alunos_card_total_qs = alunos_periodo_qs
     if classroom_filter:
         c_clean_top = classroom_filter.replace('Sala', '').replace('sala', '').strip()
@@ -176,7 +177,7 @@ def build_dashboard_context(request):
         c_simultaneo = sum(
             1 for al_p in alunos_card_total_list
             if (not al_p.data_entrada or al_p.data_entrada <= d_ref) and
-               ((al_p.ativo and not al_p.data_desligamento) or (al_p.data_desligamento and al_p.data_desligamento > d_ref))
+               ((al_p.ativo and not al_p.data_desligamento) or (al_p.data_desligamento and al_p.data_desligamento >= d_ref))
         )
         if c_simultaneo > max_alunos_matriculados_periodo:
             max_alunos_matriculados_periodo = c_simultaneo
@@ -185,6 +186,47 @@ def build_dashboard_context(request):
         max_alunos_matriculados_periodo = len(alunos_card_total_list)
 
     total_alunos_ativos = max_alunos_matriculados_periodo
+
+    # Quantidade máxima acumulada de alunos matriculados no período (ativos + novos + desligados)
+    total_alunos_periodo_acumulado = len(alunos_card_total_list)
+    alunos_periodo_ativos_count = 0
+    alunos_periodo_novos_count = 0
+    alunos_periodo_desligados_count = 0
+    alunos_periodo_modal_list = []
+    for al_p in alunos_card_total_list:
+        is_novo_p = bool(al_p.data_entrada and date_start <= al_p.data_entrada <= date_end)
+        is_desl_p = bool(al_p.data_desligamento and date_start <= al_p.data_desligamento <= date_end)
+        if is_novo_p:
+            alunos_periodo_novos_count += 1
+        if is_desl_p:
+            alunos_periodo_desligados_count += 1
+        if not is_desl_p and (al_p.ativo or (al_p.data_desligamento and al_p.data_desligamento > date_end)):
+            alunos_periodo_ativos_count += 1
+
+        if is_novo_p and is_desl_p:
+            status_p_label = 'Novo & Desligado'
+            status_p_tipo = 'desligado'
+        elif is_desl_p:
+            status_p_label = f"Desligado ({al_p.data_desligamento.strftime('%d/%m/%Y')})"
+            status_p_tipo = 'desligado'
+        elif is_novo_p:
+            status_p_label = f"Novo ({al_p.data_entrada.strftime('%d/%m/%Y')})"
+            status_p_tipo = 'novo'
+        else:
+            status_p_label = 'Ativo no período'
+            status_p_tipo = 'ativo'
+
+        alunos_periodo_modal_list.append({
+            'id': al_p.id,
+            'nome': al_p.nome,
+            'turma_nome': al_p.turma.nome if al_p.turma else 'Geral',
+            'turno_display': al_p.get_turno_display() if al_p.turno else 'Integral',
+            'orgao_sigla': al_p.orgao.sigla if al_p.orgao and al_p.orgao.sigla else (al_p.orgao.nome if al_p.orgao else ''),
+            'data_entrada_fmt': al_p.data_entrada.strftime('%d/%m/%Y') if al_p.data_entrada else '-',
+            'data_desligamento_fmt': al_p.data_desligamento.strftime('%d/%m/%Y') if al_p.data_desligamento else '',
+            'status_label': status_p_label,
+            'status_tipo': status_p_tipo,
+        })
 
     # =========================================================================
     # 1. RESUMO GERAL DO PERÍODO (NOVAS MATRÍCULAS E DESLIGAMENTOS)
@@ -1021,6 +1063,7 @@ def build_dashboard_context(request):
         'novas_matriculas_count': novas_matriculas_count,
         'desligamentos': desligamentos_qs,
         'desligamentos_count': desligamentos_count,
+        'alunos_periodo_modal_list': alunos_periodo_modal_list,
         'radar_risco': radar_risco,
         'students_json': json.dumps(students_json_list),
         'ranking_faltas_json': json.dumps(ranking_faltas),
@@ -1031,6 +1074,10 @@ def build_dashboard_context(request):
         'orgaos_stats': orgaos_stats,
         'metrics': {
             'total_alunos': total_alunos_ativos,
+            'total_alunos_periodo': total_alunos_periodo_acumulado,
+            'alunos_periodo_ativos': alunos_periodo_ativos_count,
+            'alunos_periodo_novos': alunos_periodo_novos_count,
+            'alunos_periodo_desligados': alunos_periodo_desligados_count,
             'assiduidade_rate': assiduidade_rate,
             'total_presencas': total_presencas,
             'total_faltas': total_faltas,

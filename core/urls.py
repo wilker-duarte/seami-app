@@ -14,6 +14,21 @@ from .admin_views import (
     excluir_orgao_api,
     atualizar_status_item_acordo_api,
 )
+from .contratos_views import (
+    gestao_contratual_view,
+    salvar_contrato_api,
+    excluir_contrato_api,
+    excluir_anexo_contrato_api,
+    salvar_fatura_contrato_api,
+    atualizar_status_fatura_api,
+    excluir_fatura_contrato_api,
+)
+from .nutricao_views import (
+    nutricao_view,
+    salvar_nutricao_api,
+    excluir_nutricao_api,
+    exportar_nutricao_csv,
+)
 
 app_name = 'core'
 
@@ -28,6 +43,21 @@ urlpatterns = [
     path('administracao/orgaos/<int:orgao_id>/toggle/', toggle_orgao_status_api, name='toggle_orgao_status_api'),
     path('administracao/orgaos/<int:orgao_id>/excluir/', excluir_orgao_api, name='excluir_orgao_api'),
     path('administracao/orgaos/acordo-item/<int:item_id>/status/', atualizar_status_item_acordo_api, name='atualizar_status_item_acordo_api'),
+
+    # Módulo V: Nutrição (Controle Diário de Refeições)
+    path('nutricao/', nutricao_view, name='nutricao'),
+    path('nutricao/salvar/', salvar_nutricao_api, name='salvar_nutricao_api'),
+    path('nutricao/excluir/', excluir_nutricao_api, name='excluir_nutricao_api'),
+    path('nutricao/exportar-csv/', exportar_nutricao_csv, name='exportar_nutricao_csv'),
+
+    # Módulo VI: Gestão Contratual (Contratos, Faturas & Convênios)
+    path('gestao-contratual/', gestao_contratual_view, name='gestao_contratual'),
+    path('gestao-contratual/contratos/salvar/', salvar_contrato_api, name='salvar_contrato_api'),
+    path('gestao-contratual/contratos/<int:contrato_id>/excluir/', excluir_contrato_api, name='excluir_contrato_api'),
+    path('gestao-contratual/anexos/<int:anexo_id>/excluir/', excluir_anexo_contrato_api, name='excluir_anexo_contrato_api'),
+    path('gestao-contratual/contratos/<int:contrato_id>/faturas/salvar/', salvar_fatura_contrato_api, name='salvar_fatura_contrato_api'),
+    path('gestao-contratual/faturas/<int:fatura_id>/status/', atualizar_status_fatura_api, name='atualizar_status_fatura_api'),
+    path('gestao-contratual/faturas/<int:fatura_id>/excluir/', excluir_fatura_contrato_api, name='excluir_fatura_contrato_api'),
 
     # Módulo III: Enfermagem
     path('enfermaria/', enfermaria_dashboard_view, name='enfermaria'),

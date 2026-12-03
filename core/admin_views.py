@@ -28,7 +28,10 @@ def central_administrativa_view(request):
     current_year = today.year
 
     active_tab = request.GET.get('tab', 'geral').strip().lower()
-    if active_tab not in ['geral', 'orgaos', 'feriados', 'turmas', 'usuarios']:
+    # A gestão de convênios com órgãos foi realocada para o Módulo Gestão Contratual
+    if active_tab == 'orgaos':
+        return redirect('/gestao-contratual/?tab=convenios')
+    if active_tab not in ['geral', 'feriados', 'turmas', 'usuarios']:
         active_tab = 'geral'
 
     # =========================================================================

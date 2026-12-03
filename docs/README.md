@@ -1,4 +1,4 @@
-# 📚 Documentação Oficial do Sistema SEAMI
+# 📚 Documentação Oficial do Sistema SEAMI (v2.6)
 ## Acompanhamento e Gestão de Presença Infantil
 
 Bem-vindo à documentação técnica e operacional do **SEAMI (Sistema Educacional de Acompanhamento e Monitoramento Infantil)**. Este repositório de documentos detalha todos os fluxos de trabalho, regras de negócio, permissões de acesso por perfil e a integração entre os módulos do sistema.
@@ -15,6 +15,8 @@ Bem-vindo à documentação técnica e operacional do **SEAMI (Sistema Educacion
 | **[04. Módulo II: Caderno de Registros](04_caderno_de_registros_seami.md)** | `04_caderno_de_registros_seami.md` | Registro de faltas, atestados médicos com CID, controle de atrasos (minutos), saídas antecipadas, Espaço Materno (Sala de Amamentação e Sala de Extração) e sincronização com a chamada. |
 | **[05. Módulo III: Enfermagem](05_modulo_enfermaria.md)** | `05_modulo_enfermaria.md` | Atendimento clínico infantil (acessível a qualquer usuário autenticado com vínculo direto ao autor do registro), controle de saída imediata, afastamentos e automações de prontuário. |
 | **[06. Módulo IV: Papelaria & Materiais](06_modulo_papelaria_e_materiais.md)** | `06_modulo_papelaria_e_materiais.md` | Gestão de estoque pedagógico, kits de materiais por sala, entregas individuais por aluno, auditoria de estoque e relatório oficial aos pais. |
+| **[07. Módulo V: Nutrição](07_modulo_nutricao.md)** | `07_modulo_nutricao.md` | Contagem diária de crianças nas 4 refeições (Colação, Almoço, Lanche e Jantar), calendário integrado aos feriados das chamadas e planilha mensal para conferência da Nota Fiscal. |
+| **[08. Módulo VI: Gestão Contratual](08_modulo_gestao_contratual.md)** | `08_modulo_gestao_contratual.md` | Controle de contratos (objeto, processo SEI, valores mensal/anual, empenho, anexos e faturas) e gestão de Convênios & Órgãos com visualização de itens de acordo em modal. |
 
 ---
 
@@ -22,18 +24,22 @@ Bem-vindo à documentação técnica e operacional do **SEAMI (Sistema Educacion
 
 ```mermaid
 graph TD
-    A[Portal SEAMI] --> B[Painel Geral / Dashboard Inteligente]
+    A[Portal SEAMI v2.6] --> B[Painel Geral / Dashboard Inteligente]
     
     B --> C[Módulo I: Controle de Frequência]
     B --> D[Módulo II: Caderno de Registros]
     B --> E[Módulo III: Enfermagem]
     B --> F[Módulo IV: Papelaria & Materiais]
+    B --> N[Módulo V: Nutrição]
+    B --> GC[Módulo VI: Gestão Contratual & Convênios]
     B --> G[Módulo de Administração & Usuários]
 
     C <-->|Sincronização Bidirecional| D
+    C <-->|Calendário Unificado & Feriados| N
     E -->|Gera Saída / Afastamento Automático| D
     D -->|Reflete Justificativa na Chamada| C
     F -->|Entrega por Criança Matriculada| H[Cadastro de Alunos]
+    GC -->|Convênios & Órgãos| H
     H --> C
     H --> D
     H --> E
@@ -54,6 +60,8 @@ graph TD
 | **Estoque de Papelaria** | `/papelaria/estoque/` | Qualquer autenticado |
 | **Entregas de Material por Aluno** | `/papelaria/entregas/` | Qualquer autenticado |
 | **Lista de Material para os Pais** | `/papelaria/relatorio-pais/` | Qualquer autenticado |
+| **Módulo V: Nutrição (Refeições e Conferência NF)** | `/nutricao/` | Qualquer autenticado |
+| **Módulo VI: Gestão Contratual (Contratos, Faturas e Convênios)** | `/gestao-contratual/` | Diretor / Master Admin |
 | **Gestão de Usuários & Convites** | `/accounts/usuarios/` | Diretor / Master Admin |
-| **Central Administrativa (Órgão Central, Convênios, Acordos, Patrimônio e Feriados)** | `/central-administrativa/` | Diretor / Master Admin |
-| **Central de Exportação Geral** | `/central-exportacao/` | Diretor / Master Admin |
+| **Central Administrativa (Feriados, Turmas e Parâmetros)** | `/administracao/` | Diretor / Master Admin |
+| **Central de Exportação Geral** | `/exportacao/` | Diretor / Master Admin |

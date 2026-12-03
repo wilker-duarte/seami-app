@@ -1,9 +1,12 @@
 from django.contrib import admin
+from django.utils.html import format_html
+from django.db.models import Q
 from core.admin_export import ExportActionMixin
 from .models import (
     Turma, Aluno, DiarioDeClasse, RegistroPresenca,
     OcorrenciaCaderno, RegistroAmamentacao, RegistroExtracao, HistoricoFrequenciaMensal,
-    AtendimentoEnfermaria, DiaNaoLetivo, Orgao, ItemAcordoOrgao, HistoricoAlocacaoAluno
+    AtendimentoEnfermaria, DiaNaoLetivo, Orgao, ItemAcordoOrgao, HistoricoAlocacaoAluno,
+    Contrato, FaturaContrato, AnexoContrato, RegistroNutricao
 )
 
 
@@ -106,10 +109,6 @@ class RegistroPresencaAdmin(ExportActionMixin, admin.ModelAdmin):
     def exibir_registrado_por(self, obj):
         return obj.registrado_por_display or '-'
     exibir_registrado_por.short_description = 'Registrado por'
-
-
-from django.utils.html import format_html
-from django.db.models import Q
 
 
 class TemAnexoFilter(admin.SimpleListFilter):
@@ -235,3 +234,48 @@ class AtendimentoEnfermariaAdmin(ExportActionMixin, admin.ModelAdmin):
     exibir_registrado_por.short_description = 'Registrado por'
 
 
+class FaturaContratoInline(admin.TabularInline):
+    model = FaturaContrato
+    extra = 1
+    fields = ('competencia', 'numero_fatura', 'numero_empenho', 'valor', 'data_emissao', 'data_vencimento', 'data_pagamento', 'status')
+
+
+class AnexoContratoInline(admin.TabularInline):
+    model = AnexoContrato
+    extra = 1
+    fields = ('nome_arquivo', 'arquivo', 'criado_em')
+    readonly_fields = ('criado_em',)
+
+
+@admin.register(Contrato)
+class ContratoAdmin(ExportActionMixin, admin.ModelAdmin):
+    list_display = ('numero_contrato', 'numero_processo_sei', 'empresa_contratada', 'valor_mensal', 'valor_anual', 'numero_empenho', 'status', 'criado_em')
+    list_filter = ('status', 'data_inicio', 'data_fim')
+    search_fields = ('numero_contrato', 'numero_processo_sei', 'objeto', 'empresa_contratada', 'numero_empenho')
+    inlines = [FaturaContratoInline, AnexoContratoInline]
+
+
+@admin.register(AnexoContrato)
+class AnexoContratoAdmin(ExportActionMixin, admin.ModelAdmin):
+    list_display = ('contrato', 'nome_arquivo', 'arquivo', 'criado_em')
+    list_filter = ('contrato', 'criado_em')
+    search_fields = ('nome_arquivo', 'contrato__numero_contrato', 'contrato__objeto')
+
+
+@admin.register(FaturaContrato)
+class FaturaContratoAdmin(ExportActionMixin, admin.ModelAdmin):
+    list_display = ('contrato', 'competencia', 'numero_fatura', 'numero_empenho', 'valor', 'status', 'data_emissao', 'data_pagamento')
+    list_filter = ('status', 'contrato', 'data_emissao')
+    search_fields = ('numero_fatura', 'competencia', 'numero_empenho', 'contrato__numero_contrato', 'contrato__objeto')
+
+
+@admin.register(RegistroNutricao)
+class RegistroNutricaoAdmin(ExportActionMixin, admin.ModelAdmin):
+    list_display = ('data', 'colacao', 'almoco', 'lanche', 'jantar', 'total_dia', 'exibir_registrado_por', 'atualizado_em')
+    list_filter = ('data',)
+    search_fields = ('observacao', 'registrado_por_nome')
+    date_hierarchy = 'data'
+
+    def exibir_registrado_por(self, obj):
+        return obj.registrado_por_display or '-'
+    exibir_registrado_por.short_description = 'Registrado por'

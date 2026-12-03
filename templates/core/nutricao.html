@@ -1,0 +1,511 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Nutrição & Controle de Refeições - SEAMI{% endblock %}
+{% block page_title %}Módulo Nutrição{% endblock %}
+{% block page_subtitle %}Contagem diária de crianças por refeição (Colação, Almoço, Lanche e Jantar) para conferência mensal da Nota Fiscal.{% endblock %}
+
+{% block content %}
+<section class="panel-section active" style="display: flex; flex-direction: column; gap: 20px;">
+
+    <!-- ================================================================= -->
+    <!-- 1. BARRA SUPERIOR: MÊS DE REFERÊNCIA + EXPORTAÇÃO (PLANILHA/PDF)  -->
+    <!-- ================================================================= -->
+    <div class="filter-card" style="background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 18px 20px; box-shadow: var(--shadow-sm);">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px;">
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <a href="?date={{ prev_date_str }}" class="secondary-btn" style="padding: 7px 12px; border-radius: 8px; text-decoration: none; font-weight: 800; border: 1px solid var(--border-color); background: var(--bg-body); color: var(--text-primary);">&larr; Mês Anterior</a>
+                <span style="font-family: 'Outfit', sans-serif; font-size: 16.5px; font-weight: 800; color: var(--text-primary); padding: 0 6px;">
+                    📅 {{ month_label }}
+                </span>
+                <a href="?date={{ next_date_str }}" class="secondary-btn" style="padding: 7px 12px; border-radius: 8px; text-decoration: none; font-weight: 800; border: 1px solid var(--border-color); background: var(--bg-body); color: var(--text-primary);">Próximo Mês &rarr;</a>
+                <a href="?date={{ today }}" style="padding: 7px 12px; border-radius: 8px; text-decoration: none; font-size: 12px; font-weight: 700; background: var(--brand-light); color: var(--brand-primary); border: 1px solid rgba(99,102,241,0.25);">Hoje</a>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <button type="button" onclick="exportarNutricaoPDF()" class="secondary-btn" style="padding: 9px 16px; border-radius: var(--radius-sm); border: 1.5px solid #bfdbfe; background-color: #eff6ff; color: #1d4ed8; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px; cursor: pointer;">
+                    <i data-lucide="file-text" style="width: 16px; height: 16px;"></i>
+                    <span>Exportar PDF (Conferência NF)</span>
+                </button>
+                <a href="{% url 'core:exportar_nutricao_csv' %}?year={{ selected_year }}&month={{ selected_month }}" class="secondary-btn" style="padding: 9px 16px; border-radius: var(--radius-sm); border: 1.5px solid #a7f3d0; background-color: #ecfdf5; color: #047857; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px; text-decoration: none;">
+                    <i data-lucide="file-spreadsheet" style="width: 16px; height: 16px;"></i>
+                    <span>Exportar Planilha (CSV/Excel)</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- 2. RESUMO MENSAL DAS 4 REFEIÇÕES (CONFERÊNCIA NOTA FISCAL)        -->
+    <!-- ================================================================= -->
+    <div class="metrics-grid" style="grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 14px;">
+        <div class="metric-card" style="border-left: 4px solid #f59e0b;">
+            <div class="metric-header">
+                <span class="metric-title" style="font-weight: 700; color: #b45309;">Colação (Mês)</span>
+                <div class="metric-icon-box" style="background: #fef3c7; color: #d97706; font-size: 16px;">🍎</div>
+            </div>
+            <div class="metric-value" style="font-size: 28px; font-weight: 800; color: #b45309;">{{ resumo_mes.total_colacao }}</div>
+            <div class="metric-footer text-secondary"><span>Média: {{ resumo_mes.media_colacao }}/dia</span></div>
+        </div>
+
+        <div class="metric-card" style="border-left: 4px solid #10b981;">
+            <div class="metric-header">
+                <span class="metric-title" style="font-weight: 700; color: #047857;">Almoço (Mês)</span>
+                <div class="metric-icon-box" style="background: #d1fae5; color: #059669; font-size: 16px;">🍽️</div>
+            </div>
+            <div class="metric-value" style="font-size: 28px; font-weight: 800; color: #047857;">{{ resumo_mes.total_almoco }}</div>
+            <div class="metric-footer text-secondary"><span>Média: {{ resumo_mes.media_almoco }}/dia</span></div>
+        </div>
+
+        <div class="metric-card" style="border-left: 4px solid #ec4899;">
+            <div class="metric-header">
+                <span class="metric-title" style="font-weight: 700; color: #be185d;">Lanche (Mês)</span>
+                <div class="metric-icon-box" style="background: #fce7f3; color: #db2777; font-size: 16px;">🥪</div>
+            </div>
+            <div class="metric-value" style="font-size: 28px; font-weight: 800; color: #be185d;">{{ resumo_mes.total_lanche }}</div>
+            <div class="metric-footer text-secondary"><span>Média: {{ resumo_mes.media_lanche }}/dia</span></div>
+        </div>
+
+        <div class="metric-card" style="border-left: 4px solid #3b82f6;">
+            <div class="metric-header">
+                <span class="metric-title" style="font-weight: 700; color: #1d4ed8;">Jantar (Mês)</span>
+                <div class="metric-icon-box" style="background: #dbeafe; color: #2563eb; font-size: 16px;">🍲</div>
+            </div>
+            <div class="metric-value" style="font-size: 28px; font-weight: 800; color: #1d4ed8;">{{ resumo_mes.total_jantar }}</div>
+            <div class="metric-footer text-secondary"><span>Média: {{ resumo_mes.media_jantar }}/dia</span></div>
+        </div>
+
+        <div class="metric-card" style="border-left: 4px solid #7c3aed; background: linear-gradient(to bottom right, var(--bg-card), rgba(124,58,237,0.04));">
+            <div class="metric-header">
+                <span class="metric-title" style="font-weight: 800; color: #5b21b6;">Total Refeições (NF)</span>
+                <div class="metric-icon-box" style="background: #ede9fe; color: #7c3aed; font-size: 16px;">🧾</div>
+            </div>
+            <div class="metric-value" style="font-size: 28px; font-weight: 800; color: #5b21b6;">{{ resumo_mes.total_geral }}</div>
+            <div class="metric-footer" style="color: #6d28d9;"><span>{{ resumo_mes.dias_registrados }}/{{ resumo_mes.dias_uteis_mes }} dia(s) útil(eis) lançado(s)</span></div>
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- 3. CORPO PRINCIPAL: CALENDÁRIO (MESMO DAS CHAMADAS) + LANÇAMENTO  -->
+    <!-- ================================================================= -->
+    <div style="display: grid; grid-template-columns: 320px 1fr; gap: 20px; align-items: start;">
+
+        <!-- CALENDÁRIO MENSAL (MESMO DAS CHAMADAS) -->
+        <div style="background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 20px; box-shadow: var(--shadow-sm);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border-color);">
+                <a href="?date={{ prev_date_str }}" style="color: var(--text-secondary); padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border-color); text-decoration: none;">&larr;</a>
+                <span style="font-family: var(--font-title); font-size: 14.5px; font-weight: 700; color: var(--text-primary);">{{ month_label }}</span>
+                <a href="?date={{ next_date_str }}" style="color: var(--text-secondary); padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border-color); text-decoration: none;">&rarr;</a>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; margin-bottom: 8px;">
+                <span style="font-size: 11px; font-weight: 700; color: var(--text-light);">D</span>
+                <span style="font-size: 11px; font-weight: 700; color: var(--text-light);">S</span>
+                <span style="font-size: 11px; font-weight: 700; color: var(--text-light);">T</span>
+                <span style="font-size: 11px; font-weight: 700; color: var(--text-light);">Q</span>
+                <span style="font-size: 11px; font-weight: 700; color: var(--text-light);">Q</span>
+                <span style="font-size: 11px; font-weight: 700; color: var(--text-light);">S</span>
+                <span style="font-size: 11px; font-weight: 700; color: var(--text-light);">S</span>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;">
+                {% for day in calendar_days %}
+                    {% if day.is_padding %}
+                        <div></div>
+                    {% else %}
+                        <a href="?date={{ day.date }}"
+                           title="{% if day.is_feriado %}🏖️ {{ day.feriado_info.descricao }} ({{ day.feriado_info.get_tipo_display }}){% elif day.has_registro %}Contagem salva: {{ day.total_dia }} refeições{% endif %}"
+                           style="height: 36px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-decoration: none; border-radius: 8px; font-size: 12.5px; font-weight: 600; position: relative; transition: all 0.15s;
+                           {% if day.is_selected %}
+                               background-color: var(--color-primary); color: #ffffff; font-weight: 800;
+                           {% elif day.is_today %}
+                               border: 1.5px solid var(--color-primary); color: var(--color-primary);
+                           {% elif day.is_feriado %}
+                               background-color: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; font-weight: 700;
+                           {% elif day.is_weekend %}
+                               color: var(--text-light); background-color: var(--bg-body);
+                           {% else %}
+                               color: var(--text-primary); background-color: var(--bg-input);
+                           {% endif %}">
+                            <span>{{ day.day }}</span>
+                            {% if day.is_feriado %}
+                                <span style="position: absolute; bottom: 3px; width: 5px; height: 5px; border-radius: 50%; {% if day.is_selected %}background-color: #ffffff;{% else %}background-color: #3b82f6;{% endif %}"></span>
+                            {% elif day.has_registro %}
+                                <span style="position: absolute; bottom: 3px; width: 5px; height: 5px; border-radius: 50%; {% if day.is_selected %}background-color: #ffffff;{% else %}background-color: #10b981;{% endif %}"></span>
+                            {% endif %}
+                        </a>
+                    {% endif %}
+                {% endfor %}
+            </div>
+
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border-color); font-size: 11.5px; color: var(--text-light);">
+                <div style="display: flex; align-items: center; gap: 6px;">
+                    <span style="width: 7px; height: 7px; border-radius: 50%; background-color: #10b981; display: inline-block;"></span>
+                    <span>Contagem lançada</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                    <span style="width: 7px; height: 7px; border-radius: 50%; background-color: #3b82f6; display: inline-block;"></span>
+                    <span>Feriado / Recesso</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- PAINEL DE LANÇAMENTO DO DIA SELECIONADO -->
+        <div class="chart-card" style="padding: 22px 24px; border: 1px solid var(--border-color); border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 18px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-bottom: 1px solid var(--border-color); padding-bottom: 14px;">
+                <div>
+                    <h3 style="margin: 0; font-size: 17px; font-weight: 800; color: var(--text-primary); font-family: 'Outfit', sans-serif;">
+                        🍽️ Contagem de Refeições &middot; {{ selected_date_full_label }}
+                    </h3>
+                    <p style="margin: 3px 0 0 0; font-size: 12.5px; color: var(--text-secondary);">
+                        Informe a quantidade de crianças atendidas em cada uma das 4 refeições do dia.
+                    </p>
+                </div>
+
+                {% if not is_feriado_atual %}
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    {% if criancas_presentes_chamada_dia > 0 %}
+                    <span style="font-size: 12px; font-weight: 700; color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 5px 10px; border-radius: 8px;" title="Referência informativa da Chamada do dia">
+                        👥 Presentes na Chamada: <strong>{{ criancas_presentes_chamada_dia }}</strong>
+                    </span>
+                    {% endif %}
+                    <span style="font-size: 12.5px; font-weight: 800; color: #5b21b6; background: #ede9fe; border: 1px solid #ddd6fe; padding: 5px 12px; border-radius: 8px;">
+                        Total do Dia: <strong id="nutricao-total-dia-live">{{ registro_atual.total_dia|default:0 }}</strong> refeições
+                    </span>
+                </div>
+                {% endif %}
+            </div>
+
+            {% if is_feriado_atual %}
+            <div style="background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); border: 1.5px solid #93c5fd; border-radius: var(--radius-md); padding: 20px; display: flex; align-items: center; gap: 14px;">
+                <div style="width: 48px; height: 48px; border-radius: 12px; background: linear-gradient(135deg, #3b82f6, #2563eb); color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 24px; flex-shrink: 0;">🏖️</div>
+                <div>
+                    <h4 style="margin: 0; font-size: 15.5px; font-weight: 800; color: #1e3a8a;">
+                        {{ feriado_atual.get_tipo_display }}: {{ feriado_atual.descricao }}
+                    </h4>
+                    <p style="margin: 4px 0 0 0; font-size: 13px; color: #1e40af;">
+                        Indisponibilidade de funcionamento da creche — seguindo o mesmo calendário das chamadas, não há contagem de refeições em feriados/recessos.
+                    </p>
+                </div>
+            </div>
+            {% else %}
+            <form id="form-nutricao-dia" onsubmit="event.preventDefault(); salvarNutricaoDia();" style="display: flex; flex-direction: column; gap: 18px;">
+                <input type="hidden" id="nutricao-data" value="{{ selected_date }}">
+
+                <!-- 4 Cards de Refeições -->
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 14px;">
+                    <!-- 1. Colação -->
+                    <div style="padding: 16px; border-radius: 12px; background: #fffbeb; border: 1.5px solid #fde68a; display: flex; flex-direction: column; gap: 10px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between;">
+                            <span style="font-size: 13.5px; font-weight: 800; color: #92400e;">🍎 Colação</span>
+                            <span style="font-size: 10.5px; font-weight: 700; color: #b45309; background: #fef3c7; padding: 2px 7px; border-radius: 999px;">Manhã</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <button type="button" onclick="stepMealInput('input-colacao', -1)" style="width: 34px; height: 38px; border-radius: 8px; border: 1px solid #fcd34d; background: white; color: #92400e; font-size: 18px; font-weight: 800; cursor: pointer;">−</button>
+                            <input type="number" id="input-colacao" min="0" value="{{ registro_atual.colacao|default:0 }}" oninput="atualizarTotalNutricaoLive()"
+                                style="flex: 1; min-width: 0; height: 38px; text-align: center; border-radius: 8px; border: 1.5px solid #f59e0b; background: white; font-size: 18px; font-weight: 800; color: #92400e; outline: none;">
+                            <button type="button" onclick="stepMealInput('input-colacao', 1)" style="width: 34px; height: 38px; border-radius: 8px; border: 1px solid #fcd34d; background: white; color: #92400e; font-size: 18px; font-weight: 800; cursor: pointer;">+</button>
+                        </div>
+                    </div>
+
+                    <!-- 2. Almoço -->
+                    <div style="padding: 16px; border-radius: 12px; background: #ecfdf5; border: 1.5px solid #a7f3d0; display: flex; flex-direction: column; gap: 10px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between;">
+                            <span style="font-size: 13.5px; font-weight: 800; color: #065f46;">🍽️ Almoço</span>
+                            <span style="font-size: 10.5px; font-weight: 700; color: #047857; background: #d1fae5; padding: 2px 7px; border-radius: 999px;">Meio-dia</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <button type="button" onclick="stepMealInput('input-almoco', -1)" style="width: 34px; height: 38px; border-radius: 8px; border: 1px solid #6ee7b7; background: white; color: #065f46; font-size: 18px; font-weight: 800; cursor: pointer;">−</button>
+                            <input type="number" id="input-almoco" min="0" value="{{ registro_atual.almoco|default:0 }}" oninput="atualizarTotalNutricaoLive()"
+                                style="flex: 1; min-width: 0; height: 38px; text-align: center; border-radius: 8px; border: 1.5px solid #10b981; background: white; font-size: 18px; font-weight: 800; color: #065f46; outline: none;">
+                            <button type="button" onclick="stepMealInput('input-almoco', 1)" style="width: 34px; height: 38px; border-radius: 8px; border: 1px solid #6ee7b7; background: white; color: #065f46; font-size: 18px; font-weight: 800; cursor: pointer;">+</button>
+                        </div>
+                    </div>
+
+                    <!-- 3. Lanche -->
+                    <div style="padding: 16px; border-radius: 12px; background: #fdf2f8; border: 1.5px solid #fbcfe8; display: flex; flex-direction: column; gap: 10px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between;">
+                            <span style="font-size: 13.5px; font-weight: 800; color: #9d174d;">🥪 Lanche</span>
+                            <span style="font-size: 10.5px; font-weight: 700; color: #be185d; background: #fce7f3; padding: 2px 7px; border-radius: 999px;">Tarde</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <button type="button" onclick="stepMealInput('input-lanche', -1)" style="width: 34px; height: 38px; border-radius: 8px; border: 1px solid #f9a8d4; background: white; color: #9d174d; font-size: 18px; font-weight: 800; cursor: pointer;">−</button>
+                            <input type="number" id="input-lanche" min="0" value="{{ registro_atual.lanche|default:0 }}" oninput="atualizarTotalNutricaoLive()"
+                                style="flex: 1; min-width: 0; height: 38px; text-align: center; border-radius: 8px; border: 1.5px solid #ec4899; background: white; font-size: 18px; font-weight: 800; color: #9d174d; outline: none;">
+                            <button type="button" onclick="stepMealInput('input-lanche', 1)" style="width: 34px; height: 38px; border-radius: 8px; border: 1px solid #f9a8d4; background: white; color: #9d174d; font-size: 18px; font-weight: 800; cursor: pointer;">+</button>
+                        </div>
+                    </div>
+
+                    <!-- 4. Jantar -->
+                    <div style="padding: 16px; border-radius: 12px; background: #eff6ff; border: 1.5px solid #bfdbfe; display: flex; flex-direction: column; gap: 10px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between;">
+                            <span style="font-size: 13.5px; font-weight: 800; color: #1e40af;">🍲 Jantar</span>
+                            <span style="font-size: 10.5px; font-weight: 700; color: #1d4ed8; background: #dbeafe; padding: 2px 7px; border-radius: 999px;">Fim de tarde</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <button type="button" onclick="stepMealInput('input-jantar', -1)" style="width: 34px; height: 38px; border-radius: 8px; border: 1px solid #93c5fd; background: white; color: #1e40af; font-size: 18px; font-weight: 800; cursor: pointer;">−</button>
+                            <input type="number" id="input-jantar" min="0" value="{{ registro_atual.jantar|default:0 }}" oninput="atualizarTotalNutricaoLive()"
+                                style="flex: 1; min-width: 0; height: 38px; text-align: center; border-radius: 8px; border: 1.5px solid #3b82f6; background: white; font-size: 18px; font-weight: 800; color: #1e40af; outline: none;">
+                            <button type="button" onclick="stepMealInput('input-jantar', 1)" style="width: 34px; height: 38px; border-radius: 8px; border: 1px solid #93c5fd; background: white; color: #1e40af; font-size: 18px; font-weight: 800; cursor: pointer;">+</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Observações do Dia (Opcional)</label>
+                    <input type="text" id="input-nutricao-obs" value="{{ registro_atual.observacao|default:'' }}" placeholder="Ex: Cardápio especial, observação para conferência da nota fiscal..."
+                        style="width: 100%; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13px; color: var(--text-primary); outline: none; box-sizing: border-box;">
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding-top: 8px; border-top: 1px solid var(--border-color);">
+                    <div>
+                        {% if registro_atual %}
+                        <button type="button" onclick="excluirNutricaoDia('{{ selected_date }}', '{{ selected_date_fmt }}')"
+                            style="padding: 8px 14px; border-radius: 8px; border: 1px solid #fca5a5; background: #fff1f2; color: #b91c1c; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                            <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i> Remover Lançamento do Dia
+                        </button>
+                        {% endif %}
+                    </div>
+
+                    <button type="submit" id="btn-salvar-nutricao" class="primary-btn"
+                        style="padding: 10px 24px; border-radius: 8px; background-color: var(--color-primary); color: #ffffff; border: none; font-size: 13.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 4px 12px rgba(99,102,241,0.3);">
+                        <i data-lucide="save" style="width: 16px; height: 16px;"></i>
+                        <span>Salvar Contagem do Dia</span>
+                    </button>
+                </div>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- 4. PLANILHA MENSAL CONSOLIDADA (CONFERÊNCIA DE NOTA FISCAL)       -->
+    <!-- ================================================================= -->
+    <div class="chart-card" style="padding: 0; overflow: hidden; border: 1px solid var(--border-color); border-radius: var(--radius-md);">
+        <div style="padding: 16px 20px; border-bottom: 1px solid var(--border-color); background: var(--bg-card); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div>
+                <h4 style="margin: 0; font-size: 15px; font-weight: 800; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                    <i data-lucide="table" style="width: 18px; height: 18px; color: var(--brand-primary);"></i>
+                    <span>Planilha Mensal de Contagem de Refeições &middot; {{ month_label }}</span>
+                </h4>
+                <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-secondary);">
+                    Totais diários e consolidado mensal prontos para conferência com a Nota Fiscal da empresa fornecedora.
+                </p>
+            </div>
+            <span style="font-size: 12px; font-weight: 700; color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 4px 10px; border-radius: 999px;">
+                Total Mensal: {{ resumo_mes.total_geral }} refeições
+            </span>
+        </div>
+
+        <div style="overflow-x: auto;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 13px; text-align: left;">
+                <thead>
+                    <tr style="background-color: var(--bg-body); border-bottom: 1px solid var(--border-color); color: var(--text-secondary); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.4px;">
+                        <th style="padding: 11px 16px;">Data</th>
+                        <th style="padding: 11px 14px;">Dia da Semana</th>
+                        <th style="padding: 11px 14px; text-align: center; color: #b45309;">🍎 Colação</th>
+                        <th style="padding: 11px 14px; text-align: center; color: #047857;">🍽️ Almoço</th>
+                        <th style="padding: 11px 14px; text-align: center; color: #be185d;">🥪 Lanche</th>
+                        <th style="padding: 11px 14px; text-align: center; color: #1d4ed8;">🍲 Jantar</th>
+                        <th style="padding: 11px 14px; text-align: center; color: #5b21b6;">Total Dia</th>
+                        <th style="padding: 11px 14px;">Observação</th>
+                        <th style="padding: 11px 16px; text-align: right;">Ação</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in planilha_mensal %}
+                    <tr style="border-bottom: 1px solid var(--border-color); {% if row.is_selected %}background-color: rgba(99, 102, 241, 0.08);{% elif row.is_feriado %}background-color: rgba(59, 130, 246, 0.05);{% endif %}">
+                        <td style="padding: 10px 16px; font-weight: 800; color: var(--text-primary); white-space: nowrap;">
+                            {{ row.data_fmt }}
+                            {% if row.is_today %}<span style="font-size: 10px; background: var(--brand-primary); color: white; padding: 1px 6px; border-radius: 999px; margin-left: 4px;">Hoje</span>{% endif %}
+                        </td>
+                        <td style="padding: 10px 14px; color: var(--text-secondary); font-size: 12.5px;">{{ row.dia_semana }}</td>
+
+                        {% if row.is_feriado %}
+                        <td colspan="5" style="padding: 10px 14px; text-align: center; color: #1d4ed8; font-weight: 700; font-size: 12px;">
+                            🏖️ {{ row.feriado_desc }} — Sem funcionamento da creche
+                        </td>
+                        <td style="padding: 10px 14px; color: var(--text-secondary); font-size: 12px;">-</td>
+                        <td style="padding: 10px 16px; text-align: right; color: var(--text-light); font-size: 11.5px;">Feriado</td>
+                        {% else %}
+                        <td style="padding: 10px 14px; text-align: center; font-weight: 800; color: #b45309;">{% if row.has_registro %}{{ row.colacao }}{% else %}<span style="color: var(--text-light); font-weight: 500;">-</span>{% endif %}</td>
+                        <td style="padding: 10px 14px; text-align: center; font-weight: 800; color: #047857;">{% if row.has_registro %}{{ row.almoco }}{% else %}<span style="color: var(--text-light); font-weight: 500;">-</span>{% endif %}</td>
+                        <td style="padding: 10px 14px; text-align: center; font-weight: 800; color: #be185d;">{% if row.has_registro %}{{ row.lanche }}{% else %}<span style="color: var(--text-light); font-weight: 500;">-</span>{% endif %}</td>
+                        <td style="padding: 10px 14px; text-align: center; font-weight: 800; color: #1d4ed8;">{% if row.has_registro %}{{ row.jantar }}{% else %}<span style="color: var(--text-light); font-weight: 500;">-</span>{% endif %}</td>
+                        <td style="padding: 10px 14px; text-align: center; font-weight: 800; color: #5b21b6; background: rgba(124,58,237,0.04);">{% if row.has_registro %}{{ row.total_dia }}{% else %}<span style="color: var(--text-light); font-weight: 500;">-</span>{% endif %}</td>
+                        <td style="padding: 10px 14px; color: var(--text-secondary); font-size: 12px;">{{ row.observacao|default:"-" }}</td>
+                        <td style="padding: 10px 16px; text-align: right;">
+                            <a href="?date={{ row.data_iso }}" style="padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--brand-primary); font-size: 11.5px; font-weight: 700; text-decoration: none;">
+                                {% if row.has_registro %}Editar{% else %}Lançar{% endif %}
+                            </a>
+                        </td>
+                        {% endif %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr style="background-color: #f5f3ff; border-top: 2px solid #c4b5fd; font-weight: 800; font-size: 13.5px;">
+                        <td colspan="2" style="padding: 14px 16px; color: #4c1d95;">🧾 TOTAL MENSAL (CONFERÊNCIA NOTA FISCAL)</td>
+                        <td style="padding: 14px; text-align: center; color: #92400e;">{{ resumo_mes.total_colacao }}</td>
+                        <td style="padding: 14px; text-align: center; color: #065f46;">{{ resumo_mes.total_almoco }}</td>
+                        <td style="padding: 14px; text-align: center; color: #9d174d;">{{ resumo_mes.total_lanche }}</td>
+                        <td style="padding: 14px; text-align: center; color: #1e40af;">{{ resumo_mes.total_jantar }}</td>
+                        <td style="padding: 14px; text-align: center; color: #4c1d95; font-size: 15px;">{{ resumo_mes.total_geral }}</td>
+                        <td colspan="2" style="padding: 14px 16px; font-size: 11.5px; color: #5b21b6;">{{ resumo_mes.dias_registrados }} dia(s) lançado(s)</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+
+</section>
+
+<div id="nutricao-toast" style="display: none; position: fixed; bottom: 24px; right: 24px; z-index: 10001; padding: 12px 20px; border-radius: 8px; font-size: 13.5px; font-weight: 700; box-shadow: var(--shadow-lg); align-items: center; gap: 10px;"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+<script>
+    const PLANILHA_NUTRICAO = JSON.parse('{{ planilha_export_json|default:"[]"|escapejs }}' || '[]');
+
+    function showNutricaoToast(msg, isSuccess = true) {
+        const toast = document.getElementById('nutricao-toast');
+        if (!toast) return;
+        toast.style.display = 'flex';
+        toast.style.backgroundColor = isSuccess ? '#ecfdf5' : '#fef2f2';
+        toast.style.color = isSuccess ? '#065f46' : '#991b1b';
+        toast.style.border = isSuccess ? '1px solid #a7f3d0' : '1px solid #fecaca';
+        toast.innerHTML = `<i data-lucide="${isSuccess ? 'check-circle' : 'alert-circle'}" style="width: 18px; height: 18px;"></i> ${msg}`;
+        if (window.lucide) lucide.createIcons();
+        setTimeout(() => { toast.style.display = 'none'; }, 4000);
+    }
+
+    function stepMealInput(id, delta) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const cur = parseInt(el.value || '0', 10) || 0;
+        el.value = Math.max(0, cur + delta);
+        atualizarTotalNutricaoLive();
+    }
+
+    function atualizarTotalNutricaoLive() {
+        const c = Math.max(0, parseInt(document.getElementById('input-colacao')?.value || '0', 10) || 0);
+        const a = Math.max(0, parseInt(document.getElementById('input-almoco')?.value || '0', 10) || 0);
+        const l = Math.max(0, parseInt(document.getElementById('input-lanche')?.value || '0', 10) || 0);
+        const j = Math.max(0, parseInt(document.getElementById('input-jantar')?.value || '0', 10) || 0);
+        const totalEl = document.getElementById('nutricao-total-dia-live');
+        if (totalEl) totalEl.textContent = String(c + a + l + j);
+    }
+
+    async function salvarNutricaoDia() {
+        const btn = document.getElementById('btn-salvar-nutricao');
+        btn.disabled = true;
+        try {
+            const resp = await fetch("{% url 'core:salvar_nutricao_api' %}", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}" },
+                body: JSON.stringify({
+                    data: document.getElementById('nutricao-data').value,
+                    colacao: document.getElementById('input-colacao').value,
+                    almoco: document.getElementById('input-almoco').value,
+                    lanche: document.getElementById('input-lanche').value,
+                    jantar: document.getElementById('input-jantar').value,
+                    observacao: document.getElementById('input-nutricao-obs').value.trim(),
+                })
+            });
+            const data = await resp.json();
+            if (data.success) {
+                showNutricaoToast(data.message, true);
+                setTimeout(() => window.location.reload(), 450);
+            } else {
+                alert('Erro: ' + (data.error || 'Falha ao salvar contagem.'));
+            }
+        } catch (err) {
+            alert('Erro na comunicação ao salvar contagem de refeições.');
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    async function excluirNutricaoDia(dataIso, dataFmt) {
+        if (!confirm(`Deseja remover a contagem de refeições do dia ${dataFmt}?`)) return;
+        try {
+            const resp = await fetch("{% url 'core:excluir_nutricao_api' %}", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}" },
+                body: JSON.stringify({ data: dataIso })
+            });
+            const data = await resp.json();
+            if (data.success) {
+                showNutricaoToast(data.message, true);
+                setTimeout(() => window.location.reload(), 450);
+            } else {
+                alert('Erro: ' + (data.error || 'Falha ao remover registro.'));
+            }
+        } catch (err) {
+            alert('Erro na comunicação ao remover registro.');
+        }
+    }
+
+    function exportarNutricaoPDF() {
+        if (typeof window.jspdf === 'undefined') { alert('Biblioteca jsPDF carregando...'); return; }
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+        const pageWidth = doc.internal.pageSize.getWidth();
+        const dataEmissao = new Date().toLocaleDateString('pt-BR') + ' ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+        doc.setFillColor(30, 58, 138);
+        doc.roundedRect(14, 10, pageWidth - 28, 22, 3, 3, 'F');
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(255, 255, 255);
+        doc.text('EDUCAGESTAO  |  SEAMI - MODULO NUTRICAO', 20, 19);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(191, 219, 254);
+        doc.text('Planilha Mensal de Contagem de Refeicoes (Conferencia NF)  •  {{ month_label }}  •  Emitido: ' + dataEmissao, 20, 26);
+
+        const body = PLANILHA_NUTRICAO.map(r => {
+            if (r.is_feriado) {
+                return [r.data_fmt, r.dia_semana, '-', '-', '-', '-', '-', r.feriado_desc];
+            }
+            return [
+                r.data_fmt,
+                r.dia_semana,
+                r.has_registro ? String(r.colacao) : '-',
+                r.has_registro ? String(r.almoco) : '-',
+                r.has_registro ? String(r.lanche) : '-',
+                r.has_registro ? String(r.jantar) : '-',
+                r.has_registro ? String(r.total_dia) : '-',
+                r.observacao || ''
+            ];
+        });
+
+        body.push([
+            'TOTAL MENSAL',
+            'CONFERENCIA NF',
+            '{{ resumo_mes.total_colacao }}',
+            '{{ resumo_mes.total_almoco }}',
+            '{{ resumo_mes.total_lanche }}',
+            '{{ resumo_mes.total_jantar }}',
+            '{{ resumo_mes.total_geral }}',
+            '{{ resumo_mes.dias_registrados }} dia(s) lancado(s)'
+        ]);
+
+        doc.autoTable({
+            startY: 37,
+            head: [['Data', 'Dia', 'Colacao', 'Almoco', 'Lanche', 'Jantar', 'Total Dia', 'Observacao']],
+            body: body,
+            theme: 'grid',
+            headStyles: { fillColor: [30, 58, 138], textColor: [255, 255, 255], fontSize: 7.5 },
+            bodyStyles: { fontSize: 7.3 },
+            didParseCell: function(data) {
+                if (data.section === 'body' && data.row.index === body.length - 1) {
+                    data.cell.styles.fillColor = [237, 233, 254];
+                    data.cell.styles.textColor = [76, 29, 149];
+                    data.cell.styles.fontStyle = 'bold';
+                }
+            },
+            margin: { left: 14, right: 14 }
+        });
+
+        doc.save('Planilha_Nutricao_Conferencia_NF_{{ selected_year }}_{{ selected_month|stringformat:"02d" }}.pdf');
+    }
+</script>
+{% endblock %}
