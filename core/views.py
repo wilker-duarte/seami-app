@@ -128,20 +128,23 @@ def build_dashboard_context(request):
         sem_turma_vinculada = False
         all_active_students_dropdown = Aluno.objects.ativos().select_related('turma', 'orgao', 'orgao_responsavel', 'orgao_responsavel_2').order_by('nome')
 
-    # Base de alunos matriculados DENTRO DO PERÍODO FILTRADO (date_start a date_end):
-    # - Data de entrada anterior ou igual ao fim do período (exclui matrículas de meses posteriores)
-    # - Inclui alunos ativos no período, novas matrículas do período e alunos desligados durante/após o período
-    filtro_periodo_alunos = (
-        (Q(data_entrada__isnull=True) | Q(data_entrada__lte=date_end)) &
-        (
-            (Q(ativo=True) & (Q(data_desligamento__isnull=True) | Q(data_desligamento__gte=date_start))) |
-            (Q(data_desligamento__isnull=False) & Q(data_desligamento__gte=date_start)) |
-            (Q(data_entrada__isnull=False) & Q(data_entrada__gte=date_start) & Q(data_entrada__lte=date_end))
+    # Base de alunos matriculados DENTRO DO PERÍODO FILTRADO (date_start a effective_date_end):
+    # - Não contabiliza entradas previstas (futuras) com data_entrada > today
+    effective_date_end = min(date_end, today)
+    if date_start > today:
+        alunos_periodo_qs = Aluno.objects.none()
+    else:
+        filtro_periodo_alunos = (
+            (Q(data_entrada__isnull=True) | Q(data_entrada__lte=effective_date_end)) &
+            (
+                (Q(ativo=True) & (Q(data_desligamento__isnull=True) | Q(data_desligamento__gte=date_start))) |
+                (Q(data_desligamento__isnull=False) & Q(data_desligamento__gte=date_start)) |
+                (Q(data_entrada__isnull=False) & Q(data_entrada__gte=date_start) & Q(data_entrada__lte=effective_date_end))
+            )
         )
-    )
-    alunos_periodo_qs = Aluno.objects.filter(filtro_periodo_alunos).select_related(
-        'turma', 'orgao', 'orgao_responsavel', 'orgao_responsavel_2'
-    ).order_by('nome')
+        alunos_periodo_qs = Aluno.objects.filter(filtro_periodo_alunos).select_related(
+            'turma', 'orgao', 'orgao_responsavel', 'orgao_responsavel_2'
+        ).order_by('nome')
     if is_professor:
         if sem_turma_vinculada:
             alunos_periodo_qs = alunos_periodo_qs.none()
@@ -163,11 +166,11 @@ def build_dashboard_context(request):
         alunos_card_total_qs = alunos_card_total_qs.filter(id=int(student_id_filter))
 
     alunos_card_total_list = list(alunos_card_total_qs)
-    datas_candidatas_pico = {date_start, date_end}
+    datas_candidatas_pico = {date_start, effective_date_end} if date_start <= today else set()
     for al_p in alunos_card_total_list:
-        if al_p.data_entrada and date_start <= al_p.data_entrada <= date_end:
+        if al_p.data_entrada and date_start <= al_p.data_entrada <= effective_date_end:
             datas_candidatas_pico.add(al_p.data_entrada)
-        if al_p.data_desligamento and date_start <= al_p.data_desligamento <= date_end:
+        if al_p.data_desligamento and date_start <= al_p.data_desligamento <= effective_date_end:
             datas_candidatas_pico.add(al_p.data_desligamento)
             if al_p.data_desligamento > date_start:
                 datas_candidatas_pico.add(al_p.data_desligamento - timedelta(days=1))
@@ -271,13 +274,13 @@ def build_dashboard_context(request):
             'emoji': '🏫', 'age': t.faixa_etaria, 'bg_icon': '#f1f5f9',
             'color_val': '#334155', 'color_foot': '#64748b'
         })
-        alunos_turma = t.alunos.filter(filtro_periodo_alunos)
+        alunos_turma = t.alunos.filter(filtro_periodo_alunos) if date_start <= today else t.alunos.none()
         alunos_turma_list = list(alunos_turma)
-        datas_pico_turma = {date_start, date_end}
+        datas_pico_turma = {date_start, effective_date_end} if date_start <= today else set()
         for al_t in alunos_turma_list:
-            if al_t.data_entrada and date_start <= al_t.data_entrada <= date_end:
+            if al_t.data_entrada and date_start <= al_t.data_entrada <= effective_date_end:
                 datas_pico_turma.add(al_t.data_entrada)
-            if al_t.data_desligamento and date_start <= al_t.data_desligamento <= date_end:
+            if al_t.data_desligamento and date_start <= al_t.data_desligamento <= effective_date_end:
                 datas_pico_turma.add(al_t.data_desligamento)
                 if al_t.data_desligamento > date_start:
                     datas_pico_turma.add(al_t.data_desligamento - timedelta(days=1))
@@ -762,7 +765,8 @@ def build_dashboard_context(request):
         if dias_uteis_com_chamada > 0:
             m_regs_validos = m_regs.filter(data__in=datas_chamada_m)
             max_enrolled_m = 0
-            for d_check in sorted(list(datas_chamada_m)):
+            end_m_eff = min(end_m, today)
+            for d_check in [d for d in sorted(list(datas_chamada_m)) if d <= today]:
                 c_dia = alunos_m_base.filter(
                     Q(data_entrada__isnull=True) | Q(data_entrada__lte=d_check)
                 ).filter(
@@ -771,14 +775,16 @@ def build_dashboard_context(request):
                 c_chamada_dia = m_regs_validos.filter(
                     data=d_check,
                     status__in=[StatusPresenca.PRESENTE, StatusPresenca.PARCIAL, StatusPresenca.AUSENTE, StatusPresenca.JUSTIFICADO]
+                ).filter(
+                    Q(aluno__data_entrada__isnull=True) | Q(aluno__data_entrada__lte=d_check)
                 ).count()
                 pico_d = max(c_dia, c_chamada_dia)
                 if pico_d > max_enrolled_m:
                     max_enrolled_m = pico_d
 
-            if max_enrolled_m == 0:
+            if max_enrolled_m == 0 and start_m <= today:
                 max_enrolled_m = alunos_m_base.filter(
-                    Q(data_entrada__isnull=True) | Q(data_entrada__lte=end_m)
+                    Q(data_entrada__isnull=True) | Q(data_entrada__lte=end_m_eff)
                 ).filter(
                     Q(data_desligamento__isnull=True) | Q(data_desligamento__gte=start_m)
                 ).count()
@@ -877,19 +883,22 @@ def build_dashboard_context(request):
             m_count = hist_map[m_str]
         else:
             last_d = calendar.monthrange(y_calc, m_calc)[1]
-            end_of_month = date(y_calc, m_calc, last_d)
             start_of_month = date(y_calc, m_calc, 1)
+            end_of_month = min(date(y_calc, m_calc, last_d), today)
 
-            qs_mat = Aluno.objects.filter(
-                Q(data_entrada__isnull=True) | Q(data_entrada__lte=end_of_month)
-            ).filter(
-                Q(data_desligamento__isnull=True) | Q(data_desligamento__gte=start_of_month)
-            )
-            if is_professor:
-                qs_mat = qs_mat.filter(turma__in=turmas_qs)
-            if classroom_filter:
-                qs_mat = qs_mat.filter(Q(turma__nome__iexact=classroom_filter) | Q(turma_id=classroom_filter if classroom_filter.isdigit() else None))
-            m_count = qs_mat.count()
+            if start_of_month > today:
+                m_count = 0
+            else:
+                qs_mat = Aluno.objects.filter(
+                    Q(data_entrada__isnull=True) | Q(data_entrada__lte=end_of_month)
+                ).filter(
+                    Q(data_desligamento__isnull=True) | Q(data_desligamento__gte=start_of_month)
+                )
+                if is_professor:
+                    qs_mat = qs_mat.filter(turma__in=turmas_qs)
+                if classroom_filter:
+                    qs_mat = qs_mat.filter(Q(turma__nome__iexact=classroom_filter) | Q(turma_id=classroom_filter if classroom_filter.isdigit() else None))
+                m_count = qs_mat.count()
         matriculados_data.append(m_count)
 
     if is_professor:
@@ -1041,6 +1050,70 @@ def build_dashboard_context(request):
         'top_orgao_pais': top_orgao_pais,
     }
 
+    # =========================================================================
+    # 9. MÓDULO III: DASHBOARD DE ENFERMAGEM NO PAINEL GERAL
+    # =========================================================================
+    enf_qs = AtendimentoEnfermaria.objects.ativos().filter(
+        data_atendimento__range=(date_start, date_end)
+    ).select_related('aluno', 'aluno__turma', 'registrado_por').order_by('-data_atendimento', '-horario', '-id')
+    if is_professor:
+        enf_qs = enf_qs.filter(aluno__turma__in=turmas_qs)
+    if classroom_filter:
+        c_clean_enf = classroom_filter.replace('Sala', '').replace('sala', '').strip()
+        enf_qs = enf_qs.filter(
+            Q(aluno__turma__nome__iexact=classroom_filter) |
+            Q(aluno__turma__nome__iexact=c_clean_enf) |
+            Q(aluno__turma_id=classroom_filter if classroom_filter.isdigit() else None)
+        )
+    if student_id_filter and str(student_id_filter).isdigit():
+        enf_qs = enf_qs.filter(aluno_id=int(student_id_filter))
+
+    enf_total = enf_qs.count()
+    enf_saidas_imediatas = enf_qs.filter(saida_imediata=True).count()
+    enf_afastamentos = enf_qs.filter(retornara_dia_seguinte=False).count()
+    enf_criancas_atendidas = enf_qs.values('aluno_id').distinct().count()
+
+    enf_motivos_agg = list(
+        enf_qs.values('motivo').annotate(total=Count('id')).order_by('-total', 'motivo')[:6]
+    )
+    enf_motivos_labels = [m['motivo'] or 'Outros' for m in enf_motivos_agg]
+    enf_motivos_data = [m['total'] for m in enf_motivos_agg]
+
+    enf_recentes = [
+        {
+            'id': at.id,
+            'aluno_nome': at.aluno.nome if at.aluno else 'Não informado',
+            'turma_nome': at.aluno.turma.nome if (at.aluno and at.aluno.turma) else 'Geral',
+            'data_fmt': at.data_atendimento.strftime('%d/%m/%Y') if at.data_atendimento else '-',
+            'horario_fmt': at.horario.strftime('%H:%M') if at.horario else '',
+            'motivo': at.motivo,
+            'cid': at.cid or '',
+            'saida_imediata': at.saida_imediata,
+            'afastamento': not at.retornara_dia_seguinte,
+            'registrado_por': at.registrado_por_display or 'Enfermagem',
+        }
+        for at in enf_qs[:6]
+    ]
+
+    enfermaria_dashboard = {
+        'total': enf_total,
+        'saidas_imediatas': enf_saidas_imediatas,
+        'afastamentos': enf_afastamentos,
+        'criancas_atendidas': enf_criancas_atendidas,
+        'recentes': enf_recentes,
+    }
+
+    # =========================================================================
+    # 10. MÓDULO VI: INFORMAÇÕES DE CONTRATOS & EMPENHOS NO PAINEL GERAL
+    # =========================================================================
+    pode_ver_contratos = bool(
+        request.user.is_authenticated and getattr(request.user, 'pode_acessar_gestao_contratual', False)
+    )
+    contratos_dashboard = None
+    if pode_ver_contratos:
+        from .contratos_views import build_contratos_dashboard_summary
+        contratos_dashboard = build_contratos_dashboard_summary(today=today)
+
     context = {
         'is_professor': is_professor,
         'sem_turma_vinculada': sem_turma_vinculada,
@@ -1072,6 +1145,9 @@ def build_dashboard_context(request):
         'frequencia_anos_json': json.dumps(year_charts_data),
         'orgaos_ranking': orgaos_ranking,
         'orgaos_stats': orgaos_stats,
+        'enfermaria_dashboard': enfermaria_dashboard,
+        'contratos_dashboard': contratos_dashboard,
+        'pode_ver_contratos': pode_ver_contratos,
         'metrics': {
             'total_alunos': total_alunos_ativos,
             'total_alunos_periodo': total_alunos_periodo_acumulado,
@@ -1133,6 +1209,10 @@ def build_dashboard_context(request):
                 'labels': chart_orgaos_labels,
                 'data': chart_orgaos_pais,
                 'colors': chart_orgaos_colors,
+            },
+            'enfermaria_motivos': {
+                'labels': enf_motivos_labels,
+                'data': enf_motivos_data,
             },
         }),
         'active_tab': 'home',
@@ -1695,28 +1775,34 @@ def build_relatorios_context(request):
         aluno_mat_base = aluno_mat_base.filter(ativo=False)
 
     # MÁXIMA de alunos matriculados ativos no período selecionado (Pico simultâneo de matrículas)
+    # Somente considera crianças cuja data_entrada <= d_pico e d_pico <= today (exclui entradas previstas futuras)
+    effective_date_end_rel = min(date_end, today)
     max_matriculados_periodo = 0
-    dias_para_pico = sorted(list(datas_chamada_distintas)) if datas_chamada_distintas else [date_start, date_end]
-    for d_pico in dias_para_pico:
-        c_pico = aluno_mat_base.filter(
-            Q(data_entrada__isnull=True) | Q(data_entrada__lte=d_pico)
-        ).filter(
-            Q(data_desligamento__isnull=True) | Q(data_desligamento__gte=d_pico)
-        ).count()
-        c_chamada_pico = registros_periodo_all.filter(
-            data=d_pico,
-            status__in=[StatusPresenca.PRESENTE, StatusPresenca.PARCIAL, StatusPresenca.AUSENTE, StatusPresenca.JUSTIFICADO]
-        ).count()
-        pico_efetivo = max(c_pico, c_chamada_pico)
-        if pico_efetivo > max_matriculados_periodo:
-            max_matriculados_periodo = pico_efetivo
+    if date_start <= today:
+        dias_chamada_validos = [d for d in sorted(list(datas_chamada_distintas)) if d <= effective_date_end_rel]
+        dias_para_pico = dias_chamada_validos if dias_chamada_validos else [date_start, effective_date_end_rel]
+        for d_pico in dias_para_pico:
+            c_pico = aluno_mat_base.filter(
+                Q(data_entrada__isnull=True) | Q(data_entrada__lte=d_pico)
+            ).filter(
+                Q(data_desligamento__isnull=True) | Q(data_desligamento__gte=d_pico)
+            ).count()
+            c_chamada_pico = registros_periodo_all.filter(
+                data=d_pico,
+                status__in=[StatusPresenca.PRESENTE, StatusPresenca.PARCIAL, StatusPresenca.AUSENTE, StatusPresenca.JUSTIFICADO]
+            ).filter(
+                Q(aluno__data_entrada__isnull=True) | Q(aluno__data_entrada__lte=d_pico)
+            ).count()
+            pico_efetivo = max(c_pico, c_chamada_pico)
+            if pico_efetivo > max_matriculados_periodo:
+                max_matriculados_periodo = pico_efetivo
 
-    if max_matriculados_periodo == 0:
-        max_matriculados_periodo = aluno_mat_base.filter(
-            Q(data_entrada__isnull=True) | Q(data_entrada__lte=date_end)
-        ).filter(
-            Q(data_desligamento__isnull=True) | Q(data_desligamento__gte=date_start)
-        ).count()
+        if max_matriculados_periodo == 0:
+            max_matriculados_periodo = aluno_mat_base.filter(
+                Q(data_entrada__isnull=True) | Q(data_entrada__lte=effective_date_end_rel)
+            ).filter(
+                Q(data_desligamento__isnull=True) | Q(data_desligamento__gte=date_start)
+            ).count()
 
     total_matriculados_ativos = max_matriculados_periodo
 
@@ -1781,27 +1867,39 @@ def build_relatorios_context(request):
             if datas_chamada_efetiva_m:
                 regs_mes = regs_mes.filter(data__in=datas_chamada_efetiva_m)
             
-            # MÁXIMA de matriculados no mês (Pico simultâneo de matrículas)
+            # MÁXIMA de matriculados no mês (Pico simultâneo de matrículas efetivadas até hoje)
             max_m_val = 0
-            dias_teste_m = sorted(list(datas_chamada_m)) if datas_chamada_m else [
-                date(current_year, m_i, _d) for _d in range(1, _last_day + 1)
-                if date(current_year, m_i, _d).weekday() < 5
-            ]
-            for _d_t in dias_teste_m:
-                _c_m = aluno_mat_base.filter(
-                    Q(data_entrada__isnull=True) | Q(data_entrada__lte=_d_t)
-                ).filter(
-                    Q(data_desligamento__isnull=True) | Q(data_desligamento__gte=_d_t)
-                ).count()
-                _c_chamada_m = regs_mes.filter(
-                    data=_d_t,
-                    status__in=[StatusPresenca.PRESENTE, StatusPresenca.PARCIAL, StatusPresenca.AUSENTE, StatusPresenca.JUSTIFICADO]
-                ).count() if dias_chamada_mes > 0 else 0
-                _pico_m = max(_c_m, _c_chamada_m)
-                if _pico_m > max_m_val:
-                    max_m_val = _pico_m
+            if start_m_i <= today:
+                end_m_eff = min(end_m_i, today)
+                dias_chamada_m_validos = [d for d in sorted(list(datas_chamada_m)) if d <= end_m_eff]
+                dias_teste_m = dias_chamada_m_validos if dias_chamada_m_validos else [
+                    date(current_year, m_i, _d) for _d in range(1, end_m_eff.day + 1)
+                    if date(current_year, m_i, _d).weekday() < 5
+                ]
+                for _d_t in dias_teste_m:
+                    _c_m = aluno_mat_base.filter(
+                        Q(data_entrada__isnull=True) | Q(data_entrada__lte=_d_t)
+                    ).filter(
+                        Q(data_desligamento__isnull=True) | Q(data_desligamento__gte=_d_t)
+                    ).count()
+                    _c_chamada_m = regs_mes.filter(
+                        data=_d_t,
+                        status__in=[StatusPresenca.PRESENTE, StatusPresenca.PARCIAL, StatusPresenca.AUSENTE, StatusPresenca.JUSTIFICADO]
+                    ).filter(
+                        Q(aluno__data_entrada__isnull=True) | Q(aluno__data_entrada__lte=_d_t)
+                    ).count() if dias_chamada_mes > 0 else 0
+                    _pico_m = max(_c_m, _c_chamada_m)
+                    if _pico_m > max_m_val:
+                        max_m_val = _pico_m
 
-            m_val = max_m_val or aluno_mat_base.count()
+                if max_m_val == 0:
+                    max_m_val = aluno_mat_base.filter(
+                        Q(data_entrada__isnull=True) | Q(data_entrada__lte=end_m_eff)
+                    ).filter(
+                        Q(data_desligamento__isnull=True) | Q(data_desligamento__gte=start_m_i)
+                    ).count()
+
+            m_val = max_m_val
 
             p_val = 0
             if dias_chamada_mes > 0:
@@ -1814,12 +1912,14 @@ def build_relatorios_context(request):
             freq_mes_ausentes.append(a_val)
             freq_mes_matriculados.append(m_val)
 
-    # Tabela diária consolidada Geral (sem quebrar por sala, apenas dias úteis)
+    # Tabela diária consolidada Geral (sem quebrar por sala, apenas dias úteis até hoje)
     freq_tabela_list = []
     for d in sorted(list(datas_chamada_distintas), reverse=True)[:30]:
-        if d.weekday() >= 5:
+        if d.weekday() >= 5 or d > today:
             continue
-        regs_dt = registros_periodo_all.filter(data=d)
+        regs_dt = registros_periodo_all.filter(data=d).filter(
+            Q(aluno__data_entrada__isnull=True) | Q(aluno__data_entrada__lte=d)
+        )
         if not regs_dt.exists():
             continue
         pres = regs_dt.filter(status__in=[StatusPresenca.PRESENTE, StatusPresenca.PARCIAL]).count()
@@ -1831,7 +1931,7 @@ def build_relatorios_context(request):
         ).filter(
             Q(data_desligamento__isnull=True) | Q(data_desligamento__gte=d)
         )
-        mat_d = max(mat_d_qs.count(), tot) or max_matriculados_periodo
+        mat_d = max(mat_d_qs.count(), tot)
 
         freq_tabela_list.append({
             'data': d,
@@ -1903,7 +2003,7 @@ def build_relatorios_context(request):
         m_label = f"{MONTH_NAMES_PT[m_idx]} / {current_year}"
         for t in turmas_qs:
             t_style = cores_salas.get(t.nome.lower().strip(), {'bg': '#f1f5f9', 'color': '#475569', 'border': '#cbd5e1', 'emoji': '🏫'})
-            mat_t = t.alunos.filter(ativo=True).count() if status_aluno_filter in ['all', 'ativos'] else t.alunos.filter(ativo=False).count()
+            mat_t = t.alunos.ativos(today).count() if status_aluno_filter in ['all', 'ativos'] else t.alunos.filter(ativo=False).count()
             novas_t = novas_mat_qs.filter(turma=t, data_entrada__year=current_year, data_entrada__month=m_idx).count()
             desl_r_t = deslig_realizados_qs.filter(turma=t, data_desligamento__year=current_year, data_desligamento__month=m_idx).count()
             desl_p_t = all_deslig_previstos_year_qs.filter(turma=t, data_desligamento__year=current_year, data_desligamento__month=m_idx).count()

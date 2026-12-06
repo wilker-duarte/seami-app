@@ -85,7 +85,10 @@ def usuarios_list_view(request):
         role = request.POST.get('role', '').strip()
         telefone = request.POST.get('telefone', '').strip()
 
-        valid_roles = [UserRole.PROFESSOR, UserRole.COORDENADOR, UserRole.DIRETOR, UserRole.AUXILIAR, UserRole.ENFERMEIRA]
+        valid_roles = [
+            UserRole.PROFESSOR, UserRole.COORDENADOR, UserRole.DIRETOR,
+            UserRole.AUXILIAR, UserRole.ENFERMEIRA, UserRole.NUTRICIONISTA, UserRole.ESTAGIARIO
+        ]
 
         if not nome:
             messages.error(request, "Por favor, informe o nome do usuário.")
@@ -142,6 +145,8 @@ def usuarios_list_view(request):
         (UserRole.DIRETOR, 'Diretor(a)'),
         (UserRole.AUXILIAR, 'Auxiliar'),
         (UserRole.ENFERMEIRA, 'Enfermeira'),
+        (UserRole.NUTRICIONISTA, 'Nutricionista'),
+        (UserRole.ESTAGIARIO, 'Estagiário(a)'),
     ]
 
     return render(request, 'accounts/usuarios_list.html', {
@@ -179,7 +184,10 @@ def usuario_editar_view(request, user_id):
         nova_senha = request.POST.get('nova_senha', '').strip()
         turmas_ids = request.POST.getlist('turmas')
 
-        valid_roles = [UserRole.PROFESSOR, UserRole.COORDENADOR, UserRole.DIRETOR, UserRole.AUXILIAR, UserRole.ENFERMEIRA]
+        valid_roles = [
+            UserRole.PROFESSOR, UserRole.COORDENADOR, UserRole.DIRETOR,
+            UserRole.AUXILIAR, UserRole.ENFERMEIRA, UserRole.NUTRICIONISTA, UserRole.ESTAGIARIO
+        ]
 
         if not nome:
             messages.error(request, "O nome não pode ficar em branco.")

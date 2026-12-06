@@ -8,7 +8,7 @@ from django.http import JsonResponse, HttpResponse
 from django.utils import timezone
 from django.db.models import Count, Q
 
-from accounts.permissions import diretor_required
+from accounts.permissions import diretor_required, gestao_contratual_required
 from accounts.models import User, UserRole
 from presencas.models import (
     Orgao, ItemAcordoOrgao, StatusRecebimentoAcordo,
@@ -51,9 +51,12 @@ def central_administrativa_view(request):
     usuarios_por_role = {
         'master': User.objects.filter(is_active=True, role=UserRole.MASTER_ADMIN).count(),
         'diretor': User.objects.filter(is_active=True, role=UserRole.DIRETOR).count(),
+        'coordenador': User.objects.filter(is_active=True, role=UserRole.COORDENADOR).count(),
         'professor': User.objects.filter(is_active=True, role=UserRole.PROFESSOR).count(),
         'auxiliar': User.objects.filter(is_active=True, role=UserRole.AUXILIAR).count(),
         'enfermeira': User.objects.filter(is_active=True, role=UserRole.ENFERMEIRA).count(),
+        'nutricionista': User.objects.filter(is_active=True, role=UserRole.NUTRICIONISTA).count(),
+        'estagiario': User.objects.filter(is_active=True, role=UserRole.ESTAGIARIO).count(),
     }
 
     # =========================================================================
@@ -227,7 +230,7 @@ def central_administrativa_view(request):
 
 
 @login_required
-@diretor_required
+@gestao_contratual_required
 @require_POST
 def salvar_orgao_api(request):
     """
@@ -367,7 +370,7 @@ def salvar_orgao_api(request):
 
 
 @login_required
-@diretor_required
+@gestao_contratual_required
 @require_POST
 def atualizar_status_item_acordo_api(request, item_id):
     """
@@ -441,7 +444,7 @@ def atualizar_status_item_acordo_api(request, item_id):
 
 
 @login_required
-@diretor_required
+@gestao_contratual_required
 @require_POST
 def toggle_orgao_status_api(request, orgao_id):
     """
@@ -462,7 +465,7 @@ def toggle_orgao_status_api(request, orgao_id):
 
 
 @login_required
-@diretor_required
+@gestao_contratual_required
 @require_POST
 def excluir_orgao_api(request, orgao_id):
     """

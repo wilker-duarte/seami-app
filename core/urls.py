@@ -16,12 +16,18 @@ from .admin_views import (
 )
 from .contratos_views import (
     gestao_contratual_view,
+    contrato_detalhe_view,
+    contrato_form_view,
     salvar_contrato_api,
     excluir_contrato_api,
+    baixar_anexos_contrato_zip,
     excluir_anexo_contrato_api,
     salvar_fatura_contrato_api,
     atualizar_status_fatura_api,
     excluir_fatura_contrato_api,
+    salvar_empenho_contrato_api,
+    atualizar_status_empenho_api,
+    excluir_empenho_contrato_api,
 )
 from .nutricao_views import (
     nutricao_view,
@@ -52,12 +58,19 @@ urlpatterns = [
 
     # Módulo VI: Gestão Contratual (Contratos, Faturas & Convênios)
     path('gestao-contratual/', gestao_contratual_view, name='gestao_contratual'),
+    path('gestao-contratual/contratos/novo/', contrato_form_view, name='contrato_novo'),
+    path('gestao-contratual/contratos/<int:contrato_id>/', contrato_detalhe_view, name='contrato_detalhe'),
+    path('gestao-contratual/contratos/<int:contrato_id>/editar/', contrato_form_view, name='contrato_editar'),
     path('gestao-contratual/contratos/salvar/', salvar_contrato_api, name='salvar_contrato_api'),
     path('gestao-contratual/contratos/<int:contrato_id>/excluir/', excluir_contrato_api, name='excluir_contrato_api'),
+    path('gestao-contratual/contratos/<int:contrato_id>/anexos/baixar-zip/', baixar_anexos_contrato_zip, name='baixar_anexos_contrato_zip'),
     path('gestao-contratual/anexos/<int:anexo_id>/excluir/', excluir_anexo_contrato_api, name='excluir_anexo_contrato_api'),
     path('gestao-contratual/contratos/<int:contrato_id>/faturas/salvar/', salvar_fatura_contrato_api, name='salvar_fatura_contrato_api'),
     path('gestao-contratual/faturas/<int:fatura_id>/status/', atualizar_status_fatura_api, name='atualizar_status_fatura_api'),
     path('gestao-contratual/faturas/<int:fatura_id>/excluir/', excluir_fatura_contrato_api, name='excluir_fatura_contrato_api'),
+    path('gestao-contratual/contratos/<int:contrato_id>/empenhos/salvar/', salvar_empenho_contrato_api, name='salvar_empenho_contrato_api'),
+    path('gestao-contratual/empenhos/<int:empenho_id>/status/', atualizar_status_empenho_api, name='atualizar_status_empenho_api'),
+    path('gestao-contratual/empenhos/<int:empenho_id>/excluir/', excluir_empenho_contrato_api, name='excluir_empenho_contrato_api'),
 
     # Módulo III: Enfermagem
     path('enfermaria/', enfermaria_dashboard_view, name='enfermaria'),

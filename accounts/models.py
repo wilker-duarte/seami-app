@@ -11,8 +11,10 @@ class UserRole(models.TextChoices):
     DIRETOR = 'DIRETOR', 'Diretor(a)'
     COORDENADOR = 'COORDENADOR', 'Coordenador(a)'
     ENFERMEIRA = 'ENFERMEIRA', 'Enfermeira'
+    NUTRICIONISTA = 'NUTRICIONISTA', 'Nutricionista'
     PROFESSOR = 'PROFESSOR', 'Professor(a)'
     AUXILIAR = 'AUXILIAR', 'Auxiliar'
+    ESTAGIARIO = 'ESTAGIARIO', 'Estagiário(a)'
 
 class UserManager(BaseUserManager):
     def create_superuser(self, username, email=None, password=None, **extra_fields):
@@ -74,12 +76,29 @@ class User(AbstractUser):
         return self.role == UserRole.ENFERMEIRA or self.role in [UserRole.DIRETOR, UserRole.MASTER_ADMIN] or self.is_superuser
 
     @property
+    def is_nutricionista(self):
+        return self.role == UserRole.NUTRICIONISTA
+
+    @property
+    def is_estagiario(self):
+        return self.role == UserRole.ESTAGIARIO
+
+    @property
     def is_professor(self):
         return self.role == UserRole.PROFESSOR and not self.is_superuser and self.role != UserRole.MASTER_ADMIN
 
     @property
     def is_auxiliar(self):
         return self.role == UserRole.AUXILIAR
+
+    @property
+    def pode_acessar_gestao_contratual(self):
+        """Módulo VI (Gestão Contratual): acesso exclusivo para Master Admin, Diretor e Auxiliares."""
+        return self.is_superuser or self.role in [
+            UserRole.MASTER_ADMIN,
+            UserRole.DIRETOR,
+            UserRole.AUXILIAR,
+        ]
 
     @property
     def turmas(self):

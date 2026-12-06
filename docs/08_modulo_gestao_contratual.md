@@ -2,27 +2,26 @@
 
 O **Módulo de Gestão Contratual** (`/gestao-contratual/`) centraliza o acompanhamento administrativo e financeiro dos contratos da creche, bem como a gestão institucional dos convênios com os órgãos parceiros (realocada da Central Administrativa).
 
-* **Acesso**: Exclusivo para **Diretores** e **Master Admin**.
+* **Acesso**: Exclusivo para **Master Admin**, **Diretor(a)** e **Auxiliares** (`@gestao_contratual_required` / `user.pode_acessar_gestao_contratual`). Demais perfis não visualizam o módulo no menu nem no Painel Geral e recebem `403 Forbidden` em acessos diretos.
 
 ---
 
 ## 📑 1. Aba Contratos & Faturas (`/gestao-contratual/?tab=contratos`)
 
-### 1.1. Cadastro e Controle de Contratos (`Contrato`)
-Cada contrato registra:
-* **Nº do Contrato** e **Nº Processo SEI**
-* **Objeto do Contrato** e **Empresa / Fornecedor**
-* **Valor Mensal (R$)** e **Valor Anual (R$)**: Com máscara monetária em tempo real com **separador de unidades de milhar** (ex.: `12.500,00` e `150.000,00`) e sugestão automática de Valor Anual (`Valor Mensal × 12`).
-* **Número do Empenho**
-* **Vigência** (`Início` e `Término`) e **Status** (`Vigente`, `Em Renovação`, `Suspenso`, `Encerrado`).
-* **Múltiplos Anexos (`AnexoContrato`)**: Permite anexar múltiplos documentos (termo contratual, aditivos, nota de empenho, certidões em PDF/DOC/XLS/imagem) com visualização direta no card do contrato e gerenciamento no formulário de edição.
+### 1.1. Listagem Limpa e Páginas Dedicadas
+Seguindo o mesmo padrão visual da aba de Convênios, a listagem principal exibe apenas o essencial em tabela compacta (Contrato/Fornecedor, Vigência, Mensal/Anual, barra dinâmica de Execução Financeira, Situação do mês e ações **Ver**, **ZIP**, **Editar** e **Excluir**):
+* **Página de Detalhes (`/gestao-contratual/contratos/<id>/`)**: Aberta ao clicar em **Ver**, centraliza KPIs do contrato, alertas de pagamento, barra de progresso dinâmica multi-segmento (`Financeiro R$` / `Meses` com marcador de hoje), anexos e seções expansíveis de **Meses**, **Empenhos** e **Faturas**.
+* **Página de Criação / Edição (`/gestao-contratual/contratos/novo/` e `/gestao-contratual/contratos/<id>/editar/`)**: Formulário dedicado em página própria para cadastro/edição de dados contratuais, valores mensal/anual com máscara monetária (`Valor Mensal × 12`), múltiplos empenhos e anexos.
 
-### 1.2. Controle Mensal de Faturas (`FaturaContrato`)
-Dentro de cada contrato, o gestor pode lançar e acompanhar todas as faturas/notas fiscais:
-* **Competência (Mês/Ano)**, **Nº da Fatura / NF**, **Valor (R$)** (com formatação de milhar) e **Nº do Empenho**.
-* **Datas**: Emissão, Vencimento e Pagamento.
+### 1.2. Múltiplos Empenhos e Cronograma até o Final do Contrato (`EmpenhoContrato`)
+* **Adição Múltipla Simultânea**: Permite lançar vários empenhos de uma só vez (mensais ou anuais) para liquidar o valor de uma competência ou cobertura anual, com resumo em tempo real e botão para dividir o valor entre as linhas.
+* **Cronograma Mensal Completo**: Lista todos os meses até o término da vigência, identificando claramente meses já pagos (antes, no mês atual ou antecipados depois do mês atual), meses em aberto e o saldo **Já Pago (quanto já foi)** vs **Falta para Finalizar**.
+* **Alertas de Pagamento**: Destaca contratos com mês atual ou anterior em aberto na listagem, nos detalhes do contrato e no resumo do **Painel Geral**.
+
+### 1.3. Controle Mensal de Faturas (`FaturaContrato`) e Anexos em ZIP (`AnexoContrato`)
+* **Soma Automática por Mês**: Notas fiscais/faturas pertencentes à mesma competência são agrupadas e somadas automaticamente até completar o valor mensal do contrato, exibindo o percentual liquidado e eventual saldo faltante.
 * **Situação com Alteração Rápida**: `Pendente / A Conferir`, `Atestada`, `Paga / Liquidada` e `Com Glosa / Divergência`.
-* **Anexo da Nota Fiscal / Fatura**: Upload opcional em PDF ou imagem.
+* **Download de Todos os Anexos em ZIP (`/gestao-contratual/contratos/<id>/anexos/baixar-zip/`)**: Compacta em um único arquivo `.zip` todos os anexos diretos do contrato (`Anexos_Contrato/`) e todos os documentos/NFs das faturas vinculadas (`Faturas_NF/`), com tratamento automático de nomes duplicados.
 * **Exportação**: Relatórios consolidados em **PDF** e **Planilha CSV**.
 
 ---

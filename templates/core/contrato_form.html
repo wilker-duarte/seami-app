@@ -1,0 +1,330 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{% if is_edit %}Editar Contrato {{ c.numero_contrato }}{% else %}Novo Contrato{% endif %} - Gestão Contratual - SEAMI{% endblock %}
+{% block page_title %}{% if is_edit %}Editar Contrato nº {{ c.numero_contrato }}{% else %}Cadastrar Novo Contrato{% endif %}{% endblock %}
+{% block page_subtitle %}Preencha os dados contratuais, valores, múltiplos empenhos e anexos em uma página dedicada.{% endblock %}
+
+{% block content %}
+<section class="panel-section active" style="display: flex; flex-direction: column; gap: 18px; max-width: 980px;">
+
+    <!-- Navegação Superior -->
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+            {% if is_edit %}
+            <a href="{% url 'core:contrato_detalhe' c.id %}" style="display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary); text-decoration: none; font-size: 12.5px; font-weight: 700;">
+                <i data-lucide="arrow-left" style="width: 15px; height: 15px;"></i> Voltar aos Detalhes
+            </a>
+            {% endif %}
+            <a href="{% url 'core:gestao_contratual' %}?tab=contratos" style="display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-body); color: var(--text-secondary); text-decoration: none; font-size: 12.5px; font-weight: 700;">
+                Lista de Contratos
+            </a>
+        </div>
+    </div>
+
+    <form id="form-contrato-page" onsubmit="event.preventDefault(); salvarContratoPageSubmit();" style="display: flex; flex-direction: column; gap: 18px;">
+        <input type="hidden" id="contrato-id" value="{% if c %}{{ c.id }}{% endif %}">
+
+        <!-- 1. IDENTIFICAÇÃO E VIGÊNCIA -->
+        <div class="chart-card" style="padding: 20px 24px; display: flex; flex-direction: column; gap: 14px;">
+            <h3 style="margin: 0; font-size: 15px; font-weight: 800; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                <span>📄</span> 1. Identificação, Objeto e Vigência
+            </h3>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px;">
+                <div>
+                    <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Nº do Contrato *</label>
+                    <input type="text" id="contrato-numero" required value="{{ c.numero_contrato|default:'' }}" placeholder="Ex: CT-012/2026" style="width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13.5px; color: var(--text-primary); box-sizing: border-box;">
+                </div>
+                <div>
+                    <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Nº Processo SEI</label>
+                    <input type="text" id="contrato-sei" value="{{ c.numero_processo_sei|default:'' }}" placeholder="Ex: 25000.012345/2026-00" style="width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13.5px; color: var(--text-primary); box-sizing: border-box;">
+                </div>
+                <div>
+                    <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Status</label>
+                    <select id="contrato-status" style="width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13px; font-weight: 700; color: var(--text-primary); box-sizing: border-box;">
+                        {% for code, label in status_contrato_choices %}
+                        <option value="{{ code }}" {% if c and c.status == code %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Objeto do Contrato *</label>
+                <textarea id="contrato-objeto" required rows="3" placeholder="Descreva o objeto contratado..." style="width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13px; color: var(--text-primary); resize: vertical; box-sizing: border-box;">{{ c.objeto|default:'' }}</textarea>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px;">
+                <div>
+                    <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Empresa / Fornecedor</label>
+                    <input type="text" id="contrato-empresa" value="{{ c.empresa_contratada|default:'' }}" placeholder="Razão social ou nome fantasia" style="width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13px; color: var(--text-primary); box-sizing: border-box;">
+                </div>
+                <div>
+                    <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Início da Vigência</label>
+                    <input type="date" id="contrato-data-inicio" value="{{ c.data_inicio_iso|default:'' }}" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13px; color: var(--text-primary); box-sizing: border-box;">
+                </div>
+                <div>
+                    <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Término da Vigência</label>
+                    <input type="date" id="contrato-data-fim" value="{{ c.data_fim_iso|default:'' }}" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13px; color: var(--text-primary); box-sizing: border-box;">
+                </div>
+            </div>
+
+            <div>
+                <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Observações (Opcional)</label>
+                <textarea id="contrato-observacoes" rows="2" placeholder="Aditivos, fiscais do contrato ou notas..." style="width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13px; color: var(--text-primary); resize: vertical; box-sizing: border-box;">{{ c.observacoes|default:'' }}</textarea>
+            </div>
+        </div>
+
+        <!-- 2. VALORES FINANCEIROS -->
+        <div class="chart-card" style="padding: 20px 24px; display: flex; flex-direction: column; gap: 14px;">
+            <h3 style="margin: 0; font-size: 15px; font-weight: 800; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                <span>💰</span> 2. Valores Financeiros
+            </h3>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px;">
+                <div>
+                    <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Valor Mensal (R$)</label>
+                    <input type="text" id="contrato-valor-mensal" inputmode="numeric" value="{{ c.valor_mensal_raw|default:'' }}" placeholder="0,00" oninput="formatarInputMoedaBRL(this); autoCalcValorAnual();" style="width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 14px; font-weight: 800; color: var(--text-primary); box-sizing: border-box;">
+                </div>
+                <div>
+                    <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Valor Anual (R$)</label>
+                    <input type="text" id="contrato-valor-anual" inputmode="numeric" value="{{ c.valor_anual_raw|default:'' }}" placeholder="0,00" oninput="formatarInputMoedaBRL(this);" style="width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 14px; font-weight: 800; color: #047857; box-sizing: border-box;">
+                </div>
+                <div>
+                    <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Empenho Principal (Referência)</label>
+                    <input type="text" id="contrato-empenho" value="{{ c.numero_empenho|default:'' }}" placeholder="Ex: 2026NE000451" style="width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13.5px; color: var(--text-primary); box-sizing: border-box;">
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. MÚLTIPLOS EMPENHOS SIMULTÂNEOS -->
+        <div class="chart-card" style="padding: 20px 24px; display: flex; flex-direction: column; gap: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <div>
+                    <h3 style="margin: 0; font-size: 15px; font-weight: 800; color: #5b21b6; display: flex; align-items: center; gap: 8px;">
+                        <span>🏦</span> 3. Empenhos do Contrato (Mensal / Anual — Adição Múltipla)
+                    </h3>
+                    <span style="font-size: 12px; color: var(--text-secondary);">Cadastre ou edite múltiplos empenhos simultaneamente para liquidar valores mensais ou anuais.</span>
+                </div>
+                <button type="button" onclick="adicionarLinhaEmpenhoForm()" style="padding: 7px 14px; border-radius: 7px; border: none; background: #7c3aed; color: #ffffff; font-size: 12px; font-weight: 700; cursor: pointer;">
+                    + Adicionar Empenho
+                </button>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1.25fr 0.85fr 0.95fr 0.95fr 0.95fr 0.95fr 32px; gap: 6px; padding: 7px 10px; background: var(--bg-body); border: 1px solid var(--border-color); border-radius: 7px; font-size: 10.5px; font-weight: 800; color: var(--text-secondary); text-transform: uppercase;">
+                <div>Nº Empenho</div><div>Modalidade</div><div>Mês Início</div><div>Mês Fim (Anual)</div><div>Valor (R$)</div><div>Situação</div><div></div>
+            </div>
+
+            <div id="contrato-empenhos-lista" style="display: flex; flex-direction: column; gap: 8px;"></div>
+
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 9px 12px; background: var(--bg-body); border-radius: 8px; border: 1px solid var(--border-color); font-size: 12.5px;">
+                <span>Total de empenhos listados: <strong id="form-emp-qtd">0</strong></span>
+                <span>Soma total empenhada: <strong id="form-emp-soma" style="color: #5b21b6;">R$ 0,00</strong></span>
+            </div>
+        </div>
+
+        <!-- 4. ANEXOS DO CONTRATO -->
+        <div class="chart-card" style="padding: 20px 24px; display: flex; flex-direction: column; gap: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <h3 style="margin: 0; font-size: 15px; font-weight: 800; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                    <span>📎</span> 4. Anexos do Contrato (Termo, Aditivos, Notas de Empenho)
+                </h3>
+                {% if is_edit and c and c.total_anexos_zip > 0 %}
+                <a href="{% url 'core:baixar_anexos_contrato_zip' c.id %}"
+                    style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 7px; background: #fffbeb; border: 1px solid #fcd34d; color: #b45309; font-size: 12px; font-weight: 800; text-decoration: none;">
+                    <i data-lucide="download" style="width: 13px; height: 13px;"></i>
+                    <span>Baixar todos em ZIP ({{ c.total_anexos_zip }})</span>
+                </a>
+                {% endif %}
+            </div>
+
+            {% if c and c.anexos %}
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+                {% for anx in c.anexos %}
+                <div id="anexo-row-{{ anx.id }}" style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-radius: 7px; background: var(--bg-body); border: 1px solid var(--border-color); font-size: 12.5px;">
+                    <a href="{{ anx.url }}" target="_blank" style="color: #1d4ed8; font-weight: 700; text-decoration: none;">📎 {{ anx.nome_arquivo }}</a>
+                    <button type="button" onclick='excluirAnexoForm({{ anx.id }}, "{{ anx.nome_arquivo|escapejs }}")' style="padding: 3px 9px; border-radius: 5px; border: 1px solid #fca5a5; background: #fff1f2; color: #b91c1c; font-size: 11.5px; font-weight: 700; cursor: pointer;">Remover</button>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <label for="contrato-anexos" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 18px; border-radius: 8px; border: 1.5px dashed #93c5fd; background: #eff6ff; color: #1d4ed8; cursor: pointer; text-align: center;">
+                <span style="font-size: 13px; font-weight: 700;">📎 Clique para selecionar um ou mais arquivos (PDF, DOC, XLS, Imagem)</span>
+                <input type="file" id="contrato-anexos" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onchange="previewAnexosForm(this)" style="display: none;">
+            </label>
+            <div id="contrato-anexos-preview" style="display: none; flex-direction: column; gap: 5px;"></div>
+        </div>
+
+        <!-- BOTÕES FINAIS -->
+        <div style="display: flex; justify-content: flex-end; gap: 12px; padding-bottom: 24px;">
+            <a href="{% if is_edit %}{% url 'core:contrato_detalhe' c.id %}{% else %}{% url 'core:gestao_contratual' %}?tab=contratos{% endif %}"
+                style="padding: 10px 20px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary); font-weight: 700; font-size: 13.5px; text-decoration: none;">
+                Cancelar
+            </a>
+            <button type="submit" id="btn-submit-contrato" style="padding: 10px 26px; border-radius: 8px; background: #2563eb; color: #ffffff; border: none; font-weight: 800; font-size: 13.5px; cursor: pointer; box-shadow: 0 4px 12px rgba(37,99,235,0.25);">
+                {% if is_edit %}💾 Atualizar Contrato{% else %}✅ Salvar Novo Contrato{% endif %}
+            </button>
+        </div>
+    </form>
+</section>
+
+<script>
+    const EMPENHOS_INICIAIS = {% if c %}{{ c.empenhos_json|safe }}{% else %}[]{% endif %};
+
+    function parseBrNumber(str) {
+        if (!str) return 0;
+        let clean = String(str).replace(/R\$/g, '').replace(/\s+/g, '');
+        if (clean.includes(',') && clean.includes('.')) clean = clean.replace(/\./g, '').replace(',', '.');
+        else if (clean.includes(',')) clean = clean.replace(',', '.');
+        const n = parseFloat(clean);
+        return isNaN(n) ? 0 : n;
+    }
+    function formatarNumeroBRL(num) {
+        const val = Number(num);
+        return isNaN(val) ? '0,00' : val.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function formatarInputMoedaBRL(inputEl) {
+        if (!inputEl) return;
+        const digits = String(inputEl.value || '').replace(/\D/g, '');
+        if (!digits) { inputEl.value = ''; return; }
+        inputEl.value = formatarNumeroBRL(parseInt(digits, 10) / 100);
+    }
+    function autoCalcValorAnual() {
+        const m = parseBrNumber(document.getElementById('contrato-valor-mensal').value);
+        document.getElementById('contrato-valor-anual').value = m > 0 ? formatarNumeroBRL(m * 12) : '';
+    }
+
+    function atualizarSomaEmpenhosForm() {
+        const rows = document.querySelectorAll('#contrato-empenhos-lista .contrato-empenho-row');
+        let soma = 0;
+        rows.forEach(r => soma += parseBrNumber(r.querySelector('.emp-row-val')?.value || '0'));
+        document.getElementById('form-emp-qtd').textContent = String(rows.length);
+        document.getElementById('form-emp-soma').textContent = `R$ ${formatarNumeroBRL(soma)}`;
+    }
+
+    function adicionarLinhaEmpenhoForm(emp = null) {
+        const container = document.getElementById('contrato-empenhos-lista');
+        const row = document.createElement('div');
+        row.className = 'contrato-empenho-row';
+        row.style.cssText = 'display: grid; grid-template-columns: 1.25fr 0.85fr 0.95fr 0.95fr 0.95fr 0.95fr 32px; gap: 6px; align-items: center; padding: 8px; background: var(--bg-body); border: 1px solid var(--border-color); border-radius: 8px;';
+        const empId = emp && emp.id ? emp.id : '';
+        const num = emp && emp.numero_empenho ? emp.numero_empenho : '';
+        const tipo = emp && emp.tipo ? emp.tipo : 'mensal';
+        const compIni = emp && emp.competencia_inicio ? emp.competencia_inicio : '{{ today_ym }}';
+        const compFim = emp && emp.competencia_fim ? emp.competencia_fim : '';
+        const val = emp && emp.valor_empenhado_raw ? emp.valor_empenhado_raw : '';
+        const status = emp && emp.status ? emp.status : 'pendente';
+
+        row.innerHTML = `
+            <input type="hidden" class="emp-row-id" value="${empId}">
+            <input type="text" class="emp-row-num" value="${String(num).replace(/"/g, '&quot;')}" placeholder="Ex: 2026NE000..." style="width: 100%; padding: 7px 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); font-size: 12px; color: var(--text-primary); box-sizing: border-box;">
+            <select class="emp-row-tipo" onchange="const f=this.closest('.contrato-empenho-row').querySelector('.emp-row-comp-fim'); if(f) f.disabled=(this.value!=='anual');" style="width: 100%; padding: 7px 6px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); font-size: 11.5px; font-weight: 700; color: var(--text-primary); box-sizing: border-box;">
+                <option value="mensal" ${tipo === 'mensal' ? 'selected' : ''}>Mensal</option>
+                <option value="anual" ${tipo === 'anual' ? 'selected' : ''}>Anual</option>
+            </select>
+            <input type="month" class="emp-row-comp-ini" value="${compIni}" style="width: 100%; padding: 6px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); font-size: 11.5px; color: var(--text-primary); box-sizing: border-box;">
+            <input type="month" class="emp-row-comp-fim" value="${compFim}" ${tipo !== 'anual' ? 'disabled' : ''} style="width: 100%; padding: 6px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); font-size: 11.5px; color: var(--text-primary); box-sizing: border-box;">
+            <input type="text" class="emp-row-val" value="${val}" inputmode="numeric" placeholder="0,00" oninput="formatarInputMoedaBRL(this); atualizarSomaEmpenhosForm();" style="width: 100%; padding: 7px 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); font-size: 12px; font-weight: 700; color: var(--text-primary); box-sizing: border-box;">
+            <select class="emp-row-status" style="width: 100%; padding: 7px 6px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); font-size: 11.5px; font-weight: 700; color: var(--text-primary); box-sizing: border-box;">
+                <option value="pendente" ${status === 'pendente' ? 'selected' : ''}>Em Aberto</option>
+                <option value="parcial" ${status === 'parcial' ? 'selected' : ''}>Parcial</option>
+                <option value="pago" ${status === 'pago' ? 'selected' : ''}>Pago</option>
+            </select>
+            <button type="button" onclick="this.closest('.contrato-empenho-row').remove(); atualizarSomaEmpenhosForm();" style="width: 30px; height: 30px; border-radius: 6px; border: 1px solid #fca5a5; background: #fff1f2; color: #b91c1c; font-weight: 700; cursor: pointer;">&times;</button>
+        `;
+        container.appendChild(row);
+        atualizarSomaEmpenhosForm();
+    }
+
+    function previewAnexosForm(inp) {
+        const box = document.getElementById('contrato-anexos-preview');
+        const files = inp && inp.files ? Array.from(inp.files) : [];
+        if (!files.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+        box.style.display = 'flex';
+        box.innerHTML = files.map(f => `<div style="padding: 6px 10px; border-radius: 6px; background: #ecfdf5; border: 1px solid #a7f3d0; font-size: 12px; color: #065f46; font-weight: 600;">📄 ${f.name} (${(f.size / 1024).toFixed(1)} KB)</div>`).join('');
+    }
+
+    async function excluirAnexoForm(anexoId, nome) {
+        if (!confirm(`Remover o anexo "${nome}"?`)) return;
+        const resp = await fetch(`/gestao-contratual/anexos/${anexoId}/excluir/`, {
+            method: "POST", headers: { "X-CSRFToken": "{{ csrf_token }}" }
+        });
+        const data = await resp.json();
+        if (data.success) {
+            const r = document.getElementById(`anexo-row-${anexoId}`);
+            if (r) r.remove();
+        } else {
+            alert('Erro: ' + (data.error || 'Falha ao remover anexo.'));
+        }
+    }
+
+    async function salvarContratoPageSubmit() {
+        const numero = document.getElementById('contrato-numero').value.trim();
+        const objeto = document.getElementById('contrato-objeto').value.trim();
+        if (!numero || !objeto) { alert('Informe o Nº do Contrato e o Objeto.'); return; }
+
+        const empenhos = [];
+        document.querySelectorAll('#contrato-empenhos-lista .contrato-empenho-row').forEach(r => {
+            const num = (r.querySelector('.emp-row-num')?.value || '').trim();
+            if (!num) return;
+            empenhos.push({
+                id: r.querySelector('.emp-row-id')?.value || '',
+                numero_empenho: num,
+                tipo: r.querySelector('.emp-row-tipo')?.value || 'mensal',
+                competencia_inicio: r.querySelector('.emp-row-comp-ini')?.value || '',
+                competencia_fim: r.querySelector('.emp-row-comp-fim')?.value || '',
+                valor_empenhado: r.querySelector('.emp-row-val')?.value || '0',
+                status: r.querySelector('.emp-row-status')?.value || 'pendente',
+            });
+        });
+
+        const fd = new FormData();
+        fd.append('contrato_id', document.getElementById('contrato-id').value || '');
+        fd.append('numero_contrato', numero);
+        fd.append('numero_processo_sei', document.getElementById('contrato-sei').value.trim());
+        fd.append('objeto', objeto);
+        fd.append('empresa_contratada', document.getElementById('contrato-empresa').value.trim());
+        fd.append('valor_mensal', document.getElementById('contrato-valor-mensal').value.trim());
+        fd.append('valor_anual', document.getElementById('contrato-valor-anual').value.trim());
+        fd.append('numero_empenho', document.getElementById('contrato-empenho').value.trim());
+        fd.append('data_inicio', document.getElementById('contrato-data-inicio').value);
+        fd.append('data_fim', document.getElementById('contrato-data-fim').value);
+        fd.append('status', document.getElementById('contrato-status').value);
+        fd.append('observacoes', document.getElementById('contrato-observacoes').value.trim());
+        fd.append('empenhos_json', JSON.stringify(empenhos));
+
+        const fileInp = document.getElementById('contrato-anexos');
+        if (fileInp && fileInp.files) {
+            for (let i = 0; i < fileInp.files.length; i++) fd.append('anexos', fileInp.files[i]);
+        }
+
+        const btn = document.getElementById('btn-submit-contrato');
+        btn.disabled = true;
+        try {
+            const resp = await fetch("{% url 'core:salvar_contrato_api' %}", {
+                method: "POST",
+                headers: { "X-CSRFToken": "{{ csrf_token }}" },
+                body: fd
+            });
+            const data = await resp.json();
+            if (data.success && data.contrato_id) {
+                window.location.href = `/gestao-contratual/contratos/${data.contrato_id}/`;
+            } else {
+                alert('Erro: ' + (data.error || 'Falha ao salvar contrato.'));
+            }
+        } catch (err) {
+            alert('Erro de comunicação ao salvar contrato.');
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        if (Array.isArray(EMPENHOS_INICIAIS) && EMPENHOS_INICIAIS.length > 0) {
+            EMPENHOS_INICIAIS.forEach(e => adicionarLinhaEmpenhoForm(e));
+        }
+    });
+</script>
+{% endblock %}

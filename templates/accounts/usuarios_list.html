@@ -91,7 +91,7 @@
                             <td style="padding: 14px 20px;">
                                 <div style="display: flex; align-items: center; gap: 12px;">
                                     <div style="width: 36px; height: 36px; border-radius: 50%; background-color: var(--color-primary-light, #eff6ff); color: var(--color-primary); display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700;">
-                                        {% if u.role == 'DIRETOR' %}👩‍💼{% elif u.role == 'COORDENADOR' %}🧑‍🏫{% elif u.role == 'AUXILIAR' %}🤝{% else %}👩‍🏫{% endif %}
+                                        {% if u.role == 'DIRETOR' %}👩‍💼{% elif u.role == 'COORDENADOR' %}🧑‍🏫{% elif u.role == 'ENFERMEIRA' %}🩺{% elif u.role == 'NUTRICIONISTA' %}🥗{% elif u.role == 'ESTAGIARIO' %}🎓{% elif u.role == 'AUXILIAR' %}🤝{% else %}👩‍🏫{% endif %}
                                     </div>
                                     <div style="display: flex; flex-direction: column;">
                                         <span style="font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 6px;">
@@ -121,6 +121,18 @@
                                     <span style="background-color: #e0e7ff; color: #3730a3; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">
                                         <i data-lucide="award" style="width: 12px; height: 12px;"></i> {{ u.get_role_display }}
                                     </span>
+                                {% elif u.role == 'ENFERMEIRA' %}
+                                    <span style="background-color: #fce7f3; color: #be185d; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">
+                                        <i data-lucide="stethoscope" style="width: 12px; height: 12px;"></i> {{ u.get_role_display }}
+                                    </span>
+                                {% elif u.role == 'NUTRICIONISTA' %}
+                                    <span style="background-color: #ccfbf1; color: #0f766e; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">
+                                        <i data-lucide="utensils" style="width: 12px; height: 12px;"></i> {{ u.get_role_display }}
+                                    </span>
+                                {% elif u.role == 'ESTAGIARIO' %}
+                                    <span style="background-color: #e0f2fe; color: #0369a1; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">
+                                        <i data-lucide="graduation-cap" style="width: 12px; height: 12px;"></i> {{ u.get_role_display }}
+                                    </span>
                                 {% elif u.role == 'AUXILIAR' %}
                                     <span style="background-color: #f3f4f6; color: #374151; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">
                                         <i data-lucide="user-check" style="width: 12px; height: 12px;"></i> {{ u.get_role_display }}
@@ -143,6 +155,18 @@
                                             <span style="color: var(--text-secondary); font-size: 12px; font-style: italic;">Sem turma vinculada</span>
                                         {% endfor %}
                                     </div>
+                                {% elif u.role == 'ENFERMEIRA' %}
+                                    <span style="background-color: #fce7f3; color: #be185d; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">
+                                        <i data-lucide="stethoscope" style="width: 12px; height: 12px;"></i> {{ u.get_role_display }}
+                                    </span>
+                                {% elif u.role == 'NUTRICIONISTA' %}
+                                    <span style="background-color: #ccfbf1; color: #0f766e; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">
+                                        <i data-lucide="utensils" style="width: 12px; height: 12px;"></i> {{ u.get_role_display }}
+                                    </span>
+                                {% elif u.role == 'ESTAGIARIO' %}
+                                    <span style="background-color: #e0f2fe; color: #0369a1; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">
+                                        <i data-lucide="graduation-cap" style="width: 12px; height: 12px;"></i> {{ u.get_role_display }}
+                                    </span>
                                 {% elif u.role == 'AUXILIAR' %}
                                     <div style="display: flex; flex-wrap: wrap; gap: 4px;">
                                         {% for t in u.turmas_como_auxiliar.all %}
@@ -271,6 +295,8 @@
                 <select name="role" required style="width: 100%; padding: 10px 14px; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color); background-color: var(--bg-card); color: var(--text-primary); font-size: 13.5px; outline: none; box-sizing: border-box; cursor: pointer;">
                     <option value="PROFESSOR">Professor(a)</option>
                     <option value="ENFERMEIRA">Enfermeira</option>
+                    <option value="NUTRICIONISTA">Nutricionista</option>
+                    <option value="ESTAGIARIO">Estagiário(a)</option>
                     <option value="COORDENADOR">Coordenador(a)</option>
                     <option value="DIRETOR">Diretor(a)</option>
                     <option value="AUXILIAR">Auxiliar</option>
@@ -359,6 +385,8 @@
                     <select name="role" id="edit-role" required style="width: 100%; padding: 10px 14px; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color); background-color: var(--bg-card); color: var(--text-primary); font-size: 13.5px; outline: none; box-sizing: border-box; cursor: pointer;">
                         <option value="PROFESSOR">Professor(a)</option>
                         <option value="ENFERMEIRA">Enfermeira</option>
+                        <option value="NUTRICIONISTA">Nutricionista</option>
+                        <option value="ESTAGIARIO">Estagiário(a)</option>
                         <option value="COORDENADOR">Coordenador(a)</option>
                         <option value="DIRETOR">Diretor(a)</option>
                         <option value="AUXILIAR">Auxiliar</option>

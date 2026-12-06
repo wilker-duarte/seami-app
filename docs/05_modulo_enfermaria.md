@@ -69,5 +69,6 @@ O módulo de enfermagem executa automações através dos serviços `services.py
 
 ## 📊 4. Painel e Histórico Médico da Criança
 
+* **Dashboard de Enfermagem no Painel Geral (`/`)**: Indicadores consolidados de atendimentos no período, desfechos clínicos (permanência, saída imediata, afastamentos), distribuição por motivo e lista de atendimentos recentes diretamente no Painel Geral.
 * **Prontuário Individual**: A Enfermagem e a Direção podem consultar todo o histórico clínico da criança ao longo do ano letivo (frequência de febres, quedas, alergias e medicamentos recorrentes).
 * **Relatório para Pediatras / Família**: Exportação em PDF do histórico de atendimentos e intercorrências para acompanhamento com o pediatra da criança.

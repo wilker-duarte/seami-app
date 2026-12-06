@@ -976,7 +976,7 @@ def auto_popular_presencas_diario(sender, instance, created, **kwargs):
     if created:
         if is_dia_nao_letivo(instance.data, turma=instance.turma_id):
             return
-        alunos_qs = instance.turma.alunos.filter(ativo=True)
+        alunos_qs = instance.turma.alunos.ativos(target_date=instance.data)
         if instance.turno != TurnoFiltro.TODOS:
             if instance.turno == TurnoAluno.MATUTINO:
                 alunos_qs = alunos_qs.filter(Q(turno=TurnoAluno.MATUTINO) | Q(turno=TurnoAluno.INTEGRAL))
@@ -1997,6 +1997,118 @@ class AnexoContrato(models.Model):
 
     def __str__(self):
         return f"{self.nome_arquivo or 'Anexo'} — Contrato {self.contrato.numero_contrato}"
+
+
+class TipoEmpenhoContrato(models.TextChoices):
+    MENSAL = 'mensal', 'Mensal'
+    ANUAL = 'anual', 'Anual / Global'
+
+
+class StatusEmpenhoContrato(models.TextChoices):
+    PENDENTE = 'pendente', 'Não Pago / Em Aberto'
+    PARCIAL = 'parcial', 'Pago Parcialmente'
+    PAGO = 'pago', 'Pago / Liquidado'
+
+
+class EmpenhoContrato(models.Model):
+    """
+    Notas de Empenho vinculadas a um Contrato na Gestão Contratual.
+    Permite cadastrar múltiplos empenhos para liquidar valores mensais ou anuais,
+    controlar quais meses já foram pagos (antes ou depois do mês atual), gerar alertas
+    de empenhos em aberto e acompanhar o saldo pago vs restante até o fim do contrato.
+    """
+    contrato = models.ForeignKey(
+        Contrato,
+        on_delete=models.CASCADE,
+        related_name='empenhos',
+        verbose_name='Contrato'
+    )
+    numero_empenho = models.CharField(
+        max_length=120,
+        verbose_name='Número do Empenho'
+    )
+    tipo = models.CharField(
+        max_length=20,
+        choices=TipoEmpenhoContrato.choices,
+        default=TipoEmpenhoContrato.MENSAL,
+        verbose_name='Modalidade (Mensal / Anual)'
+    )
+    competencia_inicio = models.CharField(
+        max_length=7,
+        blank=True,
+        default='',
+        verbose_name='Competência / Mês Início (YYYY-MM)'
+    )
+    competencia_fim = models.CharField(
+        max_length=7,
+        blank=True,
+        default='',
+        verbose_name='Competência / Mês Fim (YYYY-MM)'
+    )
+    valor_empenhado = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=0,
+        verbose_name='Valor do Empenho (R$)'
+    )
+    valor_liquidado = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=0,
+        verbose_name='Valor Pago / Liquidado (R$)'
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=StatusEmpenhoContrato.choices,
+        default=StatusEmpenhoContrato.PENDENTE,
+        verbose_name='Situação do Pagamento'
+    )
+    data_empenho = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name='Data de Emissão do Empenho'
+    )
+    data_pagamento = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name='Data do Pagamento'
+    )
+    observacao = models.TextField(
+        blank=True,
+        default='',
+        verbose_name='Observação'
+    )
+    criado_em = models.DateTimeField(auto_now_add=True)
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Empenho de Contrato'
+        verbose_name_plural = 'Empenhos de Contratos'
+        ordering = ['competencia_inicio', 'id']
+
+    def save(self, *args, **kwargs):
+        if self.status == StatusEmpenhoContrato.PAGO:
+            if not self.valor_liquidado or self.valor_liquidado <= 0:
+                self.valor_liquidado = self.valor_empenhado
+            if not self.data_pagamento:
+                self.data_pagamento = timezone.localdate()
+        elif self.status == StatusEmpenhoContrato.PENDENTE:
+            self.valor_liquidado = 0
+            self.data_pagamento = None
+        super().save(*args, **kwargs)
+
+    @property
+    def valor_restante(self):
+        from decimal import Decimal
+        emp = Decimal(self.valor_empenhado or 0)
+        liq = Decimal(self.valor_liquidado or 0)
+        return max(Decimal('0.00'), emp - liq)
+
+    def __str__(self):
+        comp = self.competencia_inicio
+        if self.competencia_fim and self.competencia_fim != self.competencia_inicio:
+            comp = f"{self.competencia_inicio} a {self.competencia_fim}"
+        return f"Empenho {self.numero_empenho} ({self.get_tipo_display()} {comp}) — {self.contrato.numero_contrato}"
 
 
 class RegistroNutricao(models.Model):

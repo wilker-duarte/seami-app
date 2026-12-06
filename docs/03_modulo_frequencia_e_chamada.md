@@ -71,5 +71,7 @@ A tela de consulta possui duas abas estruturadas:
 
 * **Taxa de Assiduidade Geral (%)**:
   $$\text{Taxa} = \left( \frac{\text{Total de Presenças (P)}}{\text{Total de Registros de Chamada}} \right) \times 100$$
+* **Frequência vs Matriculados (Data de Entrada)**:
+  * Alunos com data de entrada futura (matrículas previstas) não entram na contagem de matriculados nos gráficos e relatórios de frequência até a data efetiva de entrada (`data_entrada <= data_referencia`).
 * **Radar de Alunos em Risco**:
   * O sistema monitora automaticamente alunos com taxa de faltas consecutivas ou injustificadas acima do limite tolerável pedagógico, exibindo alertas de atenção no Dashboard.

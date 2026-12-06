@@ -23,3 +23,7 @@ def master_admin_required(view_func):
 
 def diretor_required(view_func):
     return role_required(UserRole.MASTER_ADMIN, UserRole.DIRETOR)(view_func)
+
+def gestao_contratual_required(view_func):
+    """Restringe acesso ao Módulo VI (Gestão Contratual) exclusivamente a Master Admin, Diretor e Auxiliares."""
+    return role_required(UserRole.MASTER_ADMIN, UserRole.DIRETOR, UserRole.AUXILIAR)(view_func)

@@ -100,6 +100,7 @@ def calcular_e_salvar_matriculados_headcount(year: int = None):
     if year is None:
         year = timezone.localdate().year
 
+    hoje = timezone.localdate()
     alunos = list(Aluno.objects.all().select_related('turma'))
     headcount_map = {}
     detalhes_map = {}
@@ -113,13 +114,16 @@ def calcular_e_salvar_matriculados_headcount(year: int = None):
         active_students = []
         salas_count = {}
 
-        for a in alunos:
-            entry = a.data_entrada or date(2000, 1, 1)
-            deact = a.data_desligamento
-            if entry <= end_m and (deact is None or deact >= start_m):
-                active_students.append(a)
-                turma_nome = a.turma.nome if a.turma else 'Geral'
-                salas_count[turma_nome] = salas_count.get(turma_nome, 0) + 1
+        # Não contabiliza entradas previstas (futuras) antes da data de entrada efetiva
+        if start_m <= hoje:
+            effective_end = min(end_m, hoje)
+            for a in alunos:
+                entry = a.data_entrada or date(2000, 1, 1)
+                deact = a.data_desligamento
+                if entry <= effective_end and (deact is None or deact >= start_m):
+                    active_students.append(a)
+                    turma_nome = a.turma.nome if a.turma else 'Geral'
+                    salas_count[turma_nome] = salas_count.get(turma_nome, 0) + 1
 
         total = len(active_students)
         headcount_map[m_key] = total
@@ -363,9 +367,10 @@ def calcular_consolidado_mensal_sistema(ano_inicio: int = 2026, mes_inicio: int 
             # Filtra os registros do mês apenas nos dias que efetivamente tiveram chamada
             regs_mes_validos = regs_mes.filter(data__in=datas_chamada)
 
-            # 1. MÁXIMA de alunos matriculados ativos no mês
+            # 1. MÁXIMA de alunos matriculados ativos no mês (somente crianças cuja data_entrada <= d_check e d_check <= hoje)
             max_matriculados_mes = 0
-            dias_para_checar = sorted(list(datas_chamada))
+            data_fim_efetiva = min(data_fim_mes, hoje)
+            dias_para_checar = [d for d in sorted(list(datas_chamada)) if d <= hoje]
 
             for d_check in dias_para_checar:
                 count_dia = aluno_base.filter(
@@ -376,14 +381,16 @@ def calcular_consolidado_mensal_sistema(ano_inicio: int = 2026, mes_inicio: int 
                 count_chamada_dia = regs_mes_validos.filter(
                     data=d_check,
                     status__in=[StatusPresenca.PRESENTE, StatusPresenca.PARCIAL, StatusPresenca.AUSENTE, StatusPresenca.JUSTIFICADO]
+                ).filter(
+                    Q(aluno__data_entrada__isnull=True) | Q(aluno__data_entrada__lte=d_check)
                 ).count()
                 pico_dia = max(count_dia, count_chamada_dia)
                 if pico_dia > max_matriculados_mes:
                     max_matriculados_mes = pico_dia
 
-            if max_matriculados_mes == 0:
+            if max_matriculados_mes == 0 and data_inicio_mes <= hoje:
                 max_matriculados_mes = aluno_base.filter(
-                    Q(data_entrada__isnull=True) | Q(data_entrada__lte=data_fim_mes)
+                    Q(data_entrada__isnull=True) | Q(data_entrada__lte=data_fim_efetiva)
                 ).filter(
                     Q(data_desligamento__isnull=True) | Q(data_desligamento__gte=data_inicio_mes)
                 ).count()

@@ -6,16 +6,18 @@ Este documento estabelece as regras de controle de acesso (RBAC), matriz de perm
 
 ## 🔐 1. Perfis de Usuário no Sistema
 
-O SEAMI possui 6 perfis funcionais definidos no enum `UserRole` (`accounts/models.py`):
+O SEAMI possui 8 perfis funcionais definidos no enum `UserRole` (`accounts/models.py`):
 
 | Perfil (`role`) | Nome de Exibição | Escopo de Visão | Responsabilidades Principais |
 | :--- | :--- | :--- | :--- |
-| `MASTER_ADMIN` | **Master Admin (Superadmin)** | **Global (Todas as salas e módulos)** | Acesso irrestrito a configurações, Django Admin, gestão de todos os usuários, exclusão de dados e relatórios globais. |
-| `DIRETOR` | **Diretor(a)** | **Institucional Completo** | Gestão institucional, auditoria, convite/gerenciamento de funcionários, central de exportação e monitoramento de riscos. |
+| `MASTER_ADMIN` | **Master Admin (Superadmin)** | **Global (Todas as salas e módulos)** | Acesso irrestrito a configurações, Django Admin, gestão de todos os usuários, exclusão de dados, gestão contratual e relatórios globais. |
+| `DIRETOR` | **Diretor(a)** | **Institucional Completo** | Gestão institucional, auditoria, convite/gerenciamento de funcionários, gestão contratual, central de exportação e monitoramento de riscos. |
 | `COORDENADOR` | **Coordenador(a)** | **Pedagógico Geral** | Gestão pedagógica, supervisão de chamadas de todas as turmas, gestão de estoque de papelaria e relatórios analíticos. |
 | `ENFERMEIRA` | **Enfermeira** | **Saúde & Apoio Geral** | Prontuário de saúde, triagens, administração de medicamentos, registro de atestados médicos e afastamentos clínicos. |
+| `NUTRICIONISTA` | **Nutricionista** | **Nutrição & Apoio Alimentar** | Acompanhamento nutricional, controle diário de refeições (Módulo V), alergias alimentares e conferência mensal para nota fiscal. |
 | `PROFESSOR` | **Professor(a)** | **Apenas Salas Vinculadas** | Lançamento diário de chamada, registro de ocorrências e entregas de materiais dos alunos de suas salas atribuídas. |
-| `AUXILIAR` | **Auxiliar** | **Salas Atribuídas / Apoio** | Consulta de presenças e auxílio no lançamento do diário de chamada sob orientação docente. |
+| `AUXILIAR` | **Auxiliar** | **Salas Atribuídas & Apoio Contratual** | Apoio no lançamento do diário de chamada sob orientação docente e acesso ao Módulo VI (Gestão Contratual & Convênios). |
+| `ESTAGIARIO` | **Estagiário(a)** | **Apoio Operacional / Salas Vinculadas** | Apoio pedagógico e operacional nas atividades da creche sob supervisão da equipe titular. |
 
 ---
 
@@ -72,15 +74,17 @@ graph LR
 
 ## 📊 4. Matriz Completa de Permissões por Módulo
 
-| Funcionalidade / Recurso | Master Admin | Diretor | Coordenador | Enfermeira | Professor | Auxiliar |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Visualizar Dashboard Global** | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim | 🔒 Suas Salas | 🔒 Suas Salas |
-| **Lançar Chamada Diária** | ✅ Sim | ✅ Sim | ✅ Sim | ❌ Não | ✅ Suas Salas | ✅ Suas Salas |
-| **Cadastrar / Editar Alunos** | ✅ Sim | ✅ Sim | ✅ Sim | ❌ Não | 🔒 Visualizar | 🔒 Visualizar |
-| **Desligar Aluno** | ✅ Sim | ✅ Sim | ❌ Não | ❌ Não | ❌ Não | ❌ Não |
-| **Lançar Ocorrência no Caderno** | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Suas Salas | ✅ Suas Salas |
-| **Atendimento de Enfermagem** | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim |
-| **Movimentar Estoque Papelaria** | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim | ❌ Não | ❌ Não |
-| **Registrar Entrega de Kit aos Alunos** | ✅ Sim | ✅ Sim | ✅ Sim | ❌ Não | ✅ Suas Salas | ❌ Não |
-| **Gerenciar Usuários & Convites** | ✅ Sim | ✅ Sim | ❌ Não | ❌ Não | ❌ Não | ❌ Não |
-| **Painel Django Admin (`/admin`)** | ✅ Sim | 🔒 Staff | ❌ Não | ❌ Não | ❌ Não | ❌ Não |
+| Funcionalidade / Recurso | Master Admin | Diretor | Coordenador | Enfermeira | Nutricionista | Professor | Auxiliar | Estagiário |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Visualizar Dashboard Global** | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim | 🔒 Suas Salas | 🔒 Suas Salas | 🔒 Suas Salas |
+| **Lançar Chamada Diária** | ✅ Sim | ✅ Sim | ✅ Sim | ❌ Não | ❌ Não | ✅ Suas Salas | ✅ Suas Salas | ❌ Não |
+| **Cadastrar / Editar Alunos** | ✅ Sim | ✅ Sim | ✅ Sim | ❌ Não | 🔒 Visualizar | 🔒 Visualizar | 🔒 Visualizar | 🔒 Visualizar |
+| **Desligar Aluno** | ✅ Sim | ✅ Sim | ❌ Não | ❌ Não | ❌ Não | ❌ Não | ❌ Não | ❌ Não |
+| **Lançar Ocorrência no Caderno** | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Suas Salas | ✅ Suas Salas | ✅ Suas Salas |
+| **Atendimento de Enfermagem** | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim |
+| **Módulo V: Nutrição** | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim |
+| **Módulo VI: Gestão Contratual & Convênios** | ✅ Sim | ✅ Sim | ❌ Não | ❌ Não | ❌ Não | ❌ Não | ✅ Sim | ❌ Não |
+| **Movimentar Estoque Papelaria** | ✅ Sim | ✅ Sim | ✅ Sim | ✅ Sim | ❌ Não | ❌ Não | ❌ Não | ❌ Não |
+| **Registrar Entrega de Kit aos Alunos** | ✅ Sim | ✅ Sim | ✅ Sim | ❌ Não | ❌ Não | ✅ Suas Salas | ❌ Não | ❌ Não |
+| **Gerenciar Usuários & Convites** | ✅ Sim | ✅ Sim | ❌ Não | ❌ Não | ❌ Não | ❌ Não | ❌ Não | ❌ Não |
+| **Painel Django Admin (`/admin`)** | ✅ Sim | 🔒 Staff | ❌ Não | ❌ Não | ❌ Não | ❌ Não | ❌ Não | ❌ Não |

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static l10n %}
 
 {% block title %}Dashboard Geral - SEAMI{% endblock %}
 {% block page_title %}Painel Geral{% endblock %}
@@ -197,7 +197,7 @@
                 </p>
             </div>
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                {% if user.is_authenticated and user.is_diretor or user.is_master_admin or user.is_superuser %}
+                {% if user.is_authenticated and user.pode_acessar_gestao_contratual %}
                 <a href="{% url 'core:gestao_contratual' %}?tab=convenios" style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: #047857; text-decoration: none; background: rgba(16,185,129,0.09); padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(16,185,129,0.25); transition: all 0.2s;">
                     <i data-lucide="file-signature" style="width: 15px; height: 15px;"></i>
                     <span>Gestão Contratual & Convênios</span>
@@ -395,6 +395,298 @@
             </a>
         </div>
     </div>
+
+    <!-- ================================================================= -->
+    <!-- 5B. MÓDULO III: DASHBOARD DE ENFERMAGEM NO PAINEL GERAL           -->
+    <!-- ================================================================= -->
+    <div style="margin-bottom: 32px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px;">
+            <div>
+                <h3 style="font-family: 'Outfit', sans-serif; font-size: 18px; font-weight: 700; color: var(--slate-800); display: flex; align-items: center; gap: 8px; margin: 0;">
+                    <i data-lucide="stethoscope" style="width: 20px; height: 20px; color: #059669;"></i>
+                    Módulo III: Enfermagem & Atendimentos Clínicos
+                </h3>
+                <p style="margin: 3px 0 0 0; font-size: 12.5px; color: var(--text-secondary);">
+                    Indicadores de enfermagem, saídas imediatas, afastamentos e atendimentos recentes ({{ date_start_formatted }} a {{ date_end_formatted }}).
+                </p>
+            </div>
+            <a href="{% url 'core:enfermaria' %}?date_start={{ date_start }}&date_end={{ date_end }}{% if classroom_filter %}&classroom={{ classroom_filter|urlencode }}{% endif %}" style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: #047857; text-decoration: none; background: rgba(16,185,129,0.1); padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(16,185,129,0.28);">
+                <i data-lucide="stethoscope" style="width: 15px; height: 15px;"></i>
+                <span>Abrir Módulo Enfermagem</span>
+            </a>
+        </div>
+
+        <div class="metrics-grid" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 18px;">
+            <a class="metric-card" href="{% url 'core:enfermaria' %}?date_start={{ date_start }}&date_end={{ date_end }}" style="border-left: 4px solid #10b981; text-decoration: none; color: inherit;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Atendimentos Realizados</span>
+                    <div class="metric-icon-box" style="background-color: #ecfdf5; color: #10b981;"><i data-lucide="stethoscope" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value" style="color: #047857;">{{ enfermaria_dashboard.total }}</div>
+                <div class="metric-footer" style="color: #047857;"><span>Registros clínicos no período</span></div>
+            </a>
+
+            <a class="metric-card" href="{% url 'core:enfermaria' %}?date_start={{ date_start }}&date_end={{ date_end }}" style="border-left: 4px solid #f59e0b; text-decoration: none; color: inherit;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Saídas Imediatas</span>
+                    <div class="metric-icon-box" style="background-color: #fffbeb; color: #f59e0b;"><i data-lucide="log-out" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value" style="color: #b45309;">{{ enfermaria_dashboard.saidas_imediatas }}</div>
+                <div class="metric-footer" style="color: #b45309;"><span>Saídas antecipadas por saúde</span></div>
+            </a>
+
+            <a class="metric-card" href="{% url 'core:enfermaria' %}?date_start={{ date_start }}&date_end={{ date_end }}" style="border-left: 4px solid #ef4444; text-decoration: none; color: inherit;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Afastamentos Médicos</span>
+                    <div class="metric-icon-box" style="background-color: #fef2f2; color: #ef4444;"><i data-lucide="heart-pulse" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value" style="color: #b91c1c;">{{ enfermaria_dashboard.afastamentos }}</div>
+                <div class="metric-footer" style="color: #b91c1c;"><span>Com retorno em data posterior</span></div>
+            </a>
+
+            <a class="metric-card" href="{% url 'core:enfermaria' %}?date_start={{ date_start }}&date_end={{ date_end }}" style="border-left: 4px solid #0284c7; text-decoration: none; color: inherit;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Crianças Atendidas</span>
+                    <div class="metric-icon-box" style="background-color: #e0f2fe; color: #0284c7;"><i data-lucide="baby" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value" style="color: #0369a1;">{{ enfermaria_dashboard.criancas_atendidas }}</div>
+                <div class="metric-footer" style="color: #0369a1;"><span>Alunos distintos no período</span></div>
+            </a>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 18px;">
+            <div class="chart-card">
+                <div class="chart-header">
+                    <div class="chart-title"><i data-lucide="activity" style="color: #059669;"></i><span>Principais Motivos de Atendimento (Enfermagem)</span></div>
+                </div>
+                <div class="chart-container" style="height: 245px; position: relative;">
+                    <canvas id="chart-enfermaria-motivos"></canvas>
+                </div>
+            </div>
+
+            <!-- Barra Global Dinâmica de Execução dos Contratos Vigentes -->
+        <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px 18px; margin-bottom: 16px; box-shadow: var(--shadow-sm);">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+                <span style="font-size: 12.5px; font-weight: 800; color: var(--text-primary); display: inline-flex; align-items: center; gap: 6px;">
+                    <span>📊</span> Execução Global dos Contratos Vigentes
+                </span>
+                <span style="font-size: 12px; font-weight: 800; color: #047857;">
+                    <span class="dash-pct-counter" data-target="{{ contratos_dashboard.pct_global|unlocalize }}">0</span>% liquidado ({{ contratos_dashboard.soma_ja_pago_fmt }} de {{ contratos_dashboard.soma_total_contratos_fmt }})
+                </span>
+            </div>
+            <div class="dash-ct-track" title="Já pago: {{ contratos_dashboard.soma_ja_pago_fmt }} ({{ contratos_dashboard.pct_global }}%) | Empenhado em aberto: {{ contratos_dashboard.soma_empenhado_pendente_fmt }} ({{ contratos_dashboard.pct_empenhado_pendente_global }}%) | Falta: {{ contratos_dashboard.soma_falta_finalizar_fmt }}">
+                <div class="dash-ct-seg dash-ct-paid" data-width="{{ contratos_dashboard.pct_global|unlocalize }}" style="width: 0%;"></div>
+                {% if contratos_dashboard.pct_empenhado_pendente_global > 0 %}
+                <div class="dash-ct-seg dash-ct-committed" data-width="{{ contratos_dashboard.pct_empenhado_pendente_global|unlocalize }}" style="width: 0%;"></div>
+                {% endif %}
+            </div>
+            <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 7px; font-size: 11px; color: var(--text-secondary);">
+                <span style="display: inline-flex; align-items: center; gap: 5px;"><span style="width: 9px; height: 9px; border-radius: 3px; background: linear-gradient(90deg, #10b981, #059669); display: inline-block;"></span> Já Pago ({{ contratos_dashboard.pct_global }}%)</span>
+                <span style="display: inline-flex; align-items: center; gap: 5px;"><span style="width: 9px; height: 9px; border-radius: 3px; background: repeating-linear-gradient(45deg, #8b5cf6, #8b5cf6 3px, #c4b5fd 3px, #c4b5fd 6px); display: inline-block;"></span> Empenhado em aberto ({{ contratos_dashboard.pct_empenhado_pendente_global }}%)</span>
+                <span style="display: inline-flex; align-items: center; gap: 5px;"><span style="width: 9px; height: 9px; border-radius: 3px; background: #e2e8f0; border: 1px solid #cbd5e1; display: inline-block;"></span> Falta p/ finalizar ({{ contratos_dashboard.soma_falta_finalizar_fmt }})</span>
+            </div>
+        </div>
+
+        <div class="chart-card" style="padding: 0; overflow: hidden;">
+                <div style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+                    <div style="font-size: 14px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 7px;">
+                        <span>🩺</span>
+                        <span>Últimos Atendimentos de Enfermagem</span>
+                    </div>
+                    <span style="font-size: 11.5px; color: var(--text-secondary); font-weight: 600;">{{ enfermaria_dashboard.recentes|length }} recente(s)</span>
+                </div>
+                <div style="max-height: 265px; overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px;">
+                    {% for at in enfermaria_dashboard.recentes %}
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 9px 12px; border-radius: 8px; background: var(--bg-body); border: 1px solid var(--border-color);">
+                        <div style="min-width: 0;">
+                            <div style="font-weight: 700; font-size: 13px; color: var(--text-primary);">{{ at.aluno_nome }} <span style="font-weight: 600; font-size: 11.5px; color: var(--text-secondary);">· Sala {{ at.turma_nome }}</span></div>
+                            <div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">{{ at.motivo }}{% if at.cid %} · <strong>CID {{ at.cid }}</strong>{% endif %}</div>
+                        </div>
+                        <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
+                            <span style="font-size: 11px; font-weight: 700; color: var(--text-secondary);">{{ at.data_fmt }}{% if at.horario_fmt %} {{ at.horario_fmt }}{% endif %}</span>
+                            <div style="display: flex; gap: 4px;">
+                                {% if at.saida_imediata %}<span style="font-size: 10px; font-weight: 700; background: #fffbeb; color: #b45309; border: 1px solid #fde68a; padding: 1px 6px; border-radius: 999px;">Saída Imediata</span>{% endif %}
+                                {% if at.afastamento %}<span style="font-size: 10px; font-weight: 700; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 1px 6px; border-radius: 999px;">Afastamento</span>{% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div style="text-align: center; padding: 36px 12px; color: var(--text-secondary); font-size: 13px;">
+                        Nenhum atendimento de enfermagem registrado no período selecionado.
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- 5C. MÓDULO VI: INFORMAÇÕES DE CONTRATOS & EMPENHOS NO PAINEL      -->
+    <!-- ================================================================= -->
+    {% if pode_ver_contratos and contratos_dashboard %}
+    <div style="margin-bottom: 32px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px;">
+            <div>
+                <h3 style="font-family: 'Outfit', sans-serif; font-size: 18px; font-weight: 700; color: var(--slate-800); display: flex; align-items: center; gap: 8px; margin: 0;">
+                    <i data-lucide="file-signature" style="width: 20px; height: 20px; color: #2563eb;"></i>
+                    Módulo VI: Gestão Contratual & Empenhos
+                </h3>
+                <p style="margin: 3px 0 0 0; font-size: 12.5px; color: var(--text-secondary);">
+                    Acompanhamento de contratos vigentes, empenhos, saldo já pago e quanto falta para finalizar.
+                </p>
+            </div>
+            <a href="{% url 'core:gestao_contratual' %}?tab=contratos" style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: #1d4ed8; text-decoration: none; background: rgba(37,99,235,0.09); padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(37,99,235,0.24);">
+                <i data-lucide="file-signature" style="width: 15px; height: 15px;"></i>
+                <span>Abrir Gestão Contratual</span>
+            </a>
+        </div>
+
+        {% if contratos_dashboard.total_contratos_com_alerta > 0 %}
+        <div style="background: linear-gradient(135deg, #fef2f2 0%, #fff7ed 100%); border: 1.5px solid #fca5a5; border-left: 5px solid #dc2626; border-radius: var(--radius-md); padding: 13px 18px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div style="display: flex; align-items: center; gap: 10px; font-size: 13px; color: #991b1b;">
+                <span style="font-size: 20px;">🚨</span>
+                <div>
+                    <strong>Alerta de Empenho / Pagamento:</strong>
+                    {{ contratos_dashboard.total_contratos_com_alerta }} contrato(s) com mês atual ou anterior sem pagamento liquidado
+                    ({% for al in contratos_dashboard.alertas_contratos %}<a href="{% url 'core:contrato_detalhe' al.contrato_id %}" style="color: #991b1b; font-weight: 800; text-decoration: underline;">{{ al.numero_contrato }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}).
+                </div>
+            </div>
+            <a href="{% url 'core:gestao_contratual' %}?tab=contratos" style="padding: 6px 12px; border-radius: 7px; background: #dc2626; color: #ffffff; font-size: 12px; font-weight: 700; text-decoration: none;">
+                Verificar Empenhos
+            </a>
+        </div>
+        {% endif %}
+
+        <div class="metrics-grid" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 18px;">
+            <div class="metric-card" style="border-left: 4px solid #2563eb;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Contratos Vigentes</span>
+                    <div class="metric-icon-box" style="background: #dbeafe; color: #2563eb; font-size: 16px;">📄</div>
+                </div>
+                <div class="metric-value" style="color: #1e40af;">{{ contratos_dashboard.total_vigentes }}</div>
+                <div class="metric-footer" style="color: #2563eb;"><span>de {{ contratos_dashboard.total_contratos }} cadastrado(s)</span></div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #7c3aed;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Valor Mensal / Anual</span>
+                    <div class="metric-icon-box" style="background: #ede9fe; color: #7c3aed; font-size: 16px;">📆</div>
+                </div>
+                <div class="metric-value" style="font-size: 20px; color: #5b21b6;">{{ contratos_dashboard.soma_mensal_fmt }}</div>
+                <div class="metric-footer" style="color: #6d28d9;"><span>Anual: {{ contratos_dashboard.soma_anual_fmt }}</span></div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #059669;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Já Pago (Quanto já foi)</span>
+                    <div class="metric-icon-box" style="background: #d1fae5; color: #059669; font-size: 16px;">✅</div>
+                </div>
+                <div class="metric-value" style="font-size: 20px; color: #065f46;">{{ contratos_dashboard.soma_ja_pago_fmt }}</div>
+                <div class="metric-footer" style="color: #047857;"><span>{{ contratos_dashboard.pct_global }}% do total contratado</span></div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #d97706;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Falta p/ Finalizar</span>
+                    <div class="metric-icon-box" style="background: #fef3c7; color: #d97706; font-size: 16px;">⏳</div>
+                </div>
+                <div class="metric-value" style="font-size: 20px; color: #92400e;">{{ contratos_dashboard.soma_falta_finalizar_fmt }}</div>
+                <div class="metric-footer" style="color: #b45309;"><span>Total contratos: {{ contratos_dashboard.soma_total_contratos_fmt }}</span></div>
+            </div>
+        </div>
+
+        <!-- Barra Global Dinâmica de Execução dos Contratos Vigentes -->
+        <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px 18px; margin-bottom: 16px; box-shadow: var(--shadow-sm);">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+                <span style="font-size: 12.5px; font-weight: 800; color: var(--text-primary); display: inline-flex; align-items: center; gap: 6px;">
+                    <span>📊</span> Execução Global dos Contratos Vigentes
+                </span>
+                <span style="font-size: 12px; font-weight: 800; color: #047857;">
+                    <span class="dash-pct-counter" data-target="{{ contratos_dashboard.pct_global|unlocalize }}">0</span>% liquidado ({{ contratos_dashboard.soma_ja_pago_fmt }} de {{ contratos_dashboard.soma_total_contratos_fmt }})
+                </span>
+            </div>
+            <div class="dash-ct-track" title="Já pago: {{ contratos_dashboard.soma_ja_pago_fmt }} ({{ contratos_dashboard.pct_global }}%) | Empenhado em aberto: {{ contratos_dashboard.soma_empenhado_pendente_fmt }} ({{ contratos_dashboard.pct_empenhado_pendente_global }}%) | Falta: {{ contratos_dashboard.soma_falta_finalizar_fmt }}">
+                <div class="dash-ct-seg dash-ct-paid" data-width="{{ contratos_dashboard.pct_global|unlocalize }}" style="width: 0%;"></div>
+                {% if contratos_dashboard.pct_empenhado_pendente_global > 0 %}
+                <div class="dash-ct-seg dash-ct-committed" data-width="{{ contratos_dashboard.pct_empenhado_pendente_global|unlocalize }}" style="width: 0%;"></div>
+                {% endif %}
+            </div>
+            <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 7px; font-size: 11px; color: var(--text-secondary);">
+                <span style="display: inline-flex; align-items: center; gap: 5px;"><span style="width: 9px; height: 9px; border-radius: 3px; background: linear-gradient(90deg, #10b981, #059669); display: inline-block;"></span> Já Pago ({{ contratos_dashboard.pct_global }}%)</span>
+                <span style="display: inline-flex; align-items: center; gap: 5px;"><span style="width: 9px; height: 9px; border-radius: 3px; background: repeating-linear-gradient(45deg, #8b5cf6, #8b5cf6 3px, #c4b5fd 3px, #c4b5fd 6px); display: inline-block;"></span> Empenhado em aberto ({{ contratos_dashboard.pct_empenhado_pendente_global }}%)</span>
+                <span style="display: inline-flex; align-items: center; gap: 5px;"><span style="width: 9px; height: 9px; border-radius: 3px; background: #e2e8f0; border: 1px solid #cbd5e1; display: inline-block;"></span> Falta p/ finalizar ({{ contratos_dashboard.soma_falta_finalizar_fmt }})</span>
+            </div>
+        </div>
+
+        <div class="chart-card" style="padding: 0; overflow: hidden;">
+            <div style="overflow-x: auto;">
+                <table style="width: 100%; border-collapse: collapse; font-size: 12.5px; text-align: left;">
+                    <thead>
+                        <tr style="background: var(--bg-body); border-bottom: 1px solid var(--border-color); color: var(--text-secondary); font-size: 11px; text-transform: uppercase;">
+                            <th style="padding: 11px 16px;">Contrato / Fornecedor</th>
+                            <th style="padding: 11px 14px;">Vigência</th>
+                            <th style="padding: 11px 14px; text-align: right;">Já Pago</th>
+                            <th style="padding: 11px 14px; text-align: right;">Falta Finalizar</th>
+                            <th style="padding: 11px 14px; min-width: 150px;">Execução (Meses)</th>
+                            <th style="padding: 11px 14px; text-align: center;">Situação Mês Atual</th>
+                            <th style="padding: 11px 16px; text-align: right;">Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ct in contratos_dashboard.contratos_list %}
+                        <tr style="border-bottom: 1px solid var(--border-color);">
+                            <td style="padding: 11px 16px;">
+                                <div style="font-weight: 800; color: var(--text-primary);">{{ ct.numero_contrato }}</div>
+                                <div style="font-size: 11.5px; color: var(--text-secondary);">{{ ct.empresa_contratada|default:ct.objeto|truncatechars:48 }}</div>
+                            </td>
+                            <td style="padding: 11px 14px; font-size: 11.5px; color: var(--text-secondary); white-space: nowrap;">
+                                {{ ct.data_inicio }} a {{ ct.data_fim }}
+                            </td>
+                            <td style="padding: 11px 14px; text-align: right; font-weight: 800; color: #047857; white-space: nowrap;">{{ ct.valor_ja_pago_fmt }}</td>
+                            <td style="padding: 11px 14px; text-align: right; font-weight: 800; color: #b45309; white-space: nowrap;">{{ ct.valor_falta_finalizar_fmt }}</td>
+                            <td style="padding: 11px 14px; min-width: 195px;">
+                                <div style="display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 800; margin-bottom: 4px;">
+                                    <span style="color: #047857;"><span class="dash-pct-counter" data-target="{{ ct.pct_executado|unlocalize }}">0</span>% pago</span>
+                                    <span style="color: var(--text-secondary);">{{ ct.meses_pagos_count }}/{{ ct.total_meses }}m</span>
+                                </div>
+                                <div style="position: relative; padding: 2px 0;">
+                                    <div class="dash-ct-track" style="height: 10px;" title="Já pago: {{ ct.valor_ja_pago_fmt }} ({{ ct.pct_executado }}%) | Empenhado em aberto: {{ ct.valor_empenhado_pendente_fmt }} | Falta: {{ ct.valor_falta_finalizar_fmt }} | Tempo decorrido: {{ ct.pct_tempo_decorrido }}%">
+                                        <div class="dash-ct-seg dash-ct-paid" data-width="{{ ct.pct_executado|unlocalize }}" style="width: 0%;"></div>
+                                        {% if ct.pct_empenhado_pendente > 0 %}
+                                        <div class="dash-ct-seg dash-ct-committed" data-width="{{ ct.pct_empenhado_pendente|unlocalize }}" style="width: 0%;"></div>
+                                        {% endif %}
+                                    </div>
+                                    {% if ct.pct_tempo_decorrido > 0 and ct.pct_tempo_decorrido < 100 %}
+                                    <div style="position: absolute; top: 0; bottom: 0; left: {{ ct.pct_tempo_decorrido|unlocalize }}%; width: 2px; background: #2563eb; transform: translateX(-50%); pointer-events: none;" title="Mês atual ({{ ct.pct_tempo_decorrido }}% do prazo)"></div>
+                                    {% endif %}
+                                </div>
+                            </td>
+                            <td style="padding: 11px 14px; text-align: center;">
+                                {% if ct.tem_alerta_mes_atual %}
+                                <span style="background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px;">🚨 Mês Não Pago</span>
+                                {% elif ct.tem_alerta %}
+                                <span style="background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px;">⚠️ {{ ct.total_alertas }} Pendência(s)</span>
+                                {% else %}
+                                <span style="background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px;">✅ Em Dia</span>
+                                {% endif %}
+                            </td>
+                            <td style="padding: 11px 16px; text-align: right;">
+                                <a href="{% url 'core:contrato_detalhe' ct.id %}" style="display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 700; text-decoration: none; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;">
+                                    Ver Detalhes
+                                </a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="7" style="padding: 24px; text-align: center; color: var(--text-secondary);">Nenhum contrato vigente cadastrado.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
 
     <!-- ================================================================= -->
     <!-- 6. MÓDULO I: GRÁFICOS DE FREQUÊNCIA & ASSIDUIDADE                 -->
@@ -1734,6 +2026,94 @@
                 }
             });
         }
+        // 13. Principais Motivos de Atendimento (Módulo III: Enfermagem)
+        if (raw.enfermaria_motivos && document.getElementById('chart-enfermaria-motivos')) {
+            const enfLabels = raw.enfermaria_motivos.labels || [];
+            const enfData = raw.enfermaria_motivos.data || [];
+            new Chart(document.getElementById('chart-enfermaria-motivos'), {
+                type: 'bar',
+                data: {
+                    labels: enfLabels.length ? enfLabels : ['Sem registros no período'],
+                    datasets: [{
+                        label: 'Atendimentos',
+                        data: enfData.length ? enfData : [0],
+                        backgroundColor: 'rgba(16, 185, 129, 0.85)',
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: fontColor, stepSize: 1 } },
+                        y: { grid: { display: false }, ticks: { color: fontColor, font: { weight: 600 } } }
+                    }
+                }
+            });
+        }
+        // Animação dinâmica das barras de progresso dos contratos no Painel Geral
+        document.querySelectorAll('.dash-ct-seg[data-width]').forEach(seg => {
+            const targetW = parseFloat(seg.getAttribute('data-width') || '0');
+            requestAnimationFrame(() => {
+                setTimeout(() => {
+                    seg.style.width = `${Math.max(0, Math.min(100, targetW))}%`;
+                }, 90);
+            });
+        });
+        document.querySelectorAll('.dash-pct-counter[data-target]').forEach(el => {
+            const target = parseFloat(el.getAttribute('data-target') || '0');
+            const duration = 850;
+            const start = performance.now();
+            function tick(now) {
+                const p = Math.min(1, (now - start) / duration);
+                const eased = 1 - Math.pow(1 - p, 3);
+                el.textContent = (target * eased).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+                if (p < 1) requestAnimationFrame(tick);
+            }
+            requestAnimationFrame(tick);
+        });
     });
 </script>
+<style>
+    .dash-ct-track {
+        width: 100%;
+        height: 12px;
+        background: #e2e8f0;
+        border-radius: 999px;
+        overflow: hidden;
+        display: flex;
+        box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.12);
+    }
+    .dash-ct-seg {
+        height: 100%;
+        transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+        position: relative;
+        overflow: hidden;
+    }
+    .dash-ct-paid {
+        background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+    }
+    .dash-ct-paid::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(110deg, rgba(255,255,255,0) 20%, rgba(255,255,255,0.32) 50%, rgba(255,255,255,0) 80%);
+        animation: dashCtShimmer 2.6s infinite linear;
+    }
+    .dash-ct-committed {
+        background: repeating-linear-gradient(45deg, #8b5cf6, #8b5cf6 5px, #a78bfa 5px, #a78bfa 10px);
+        background-size: 20px 20px;
+        animation: dashCtStripes 1.4s infinite linear;
+    }
+    @keyframes dashCtShimmer {
+        0% { transform: translateX(-100%); }
+        100% { transform: translateX(100%); }
+    }
+    @keyframes dashCtStripes {
+        0% { background-position: 0 0; }
+        100% { background-position: 20px 0; }
+    }
+</style>
 {% endblock %}
