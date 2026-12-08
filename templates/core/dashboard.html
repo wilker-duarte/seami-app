@@ -464,30 +464,7 @@
                 </div>
             </div>
 
-            <!-- Barra Global Dinâmica de Execução dos Contratos Vigentes -->
-        <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px 18px; margin-bottom: 16px; box-shadow: var(--shadow-sm);">
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
-                <span style="font-size: 12.5px; font-weight: 800; color: var(--text-primary); display: inline-flex; align-items: center; gap: 6px;">
-                    <span>📊</span> Execução Global dos Contratos Vigentes
-                </span>
-                <span style="font-size: 12px; font-weight: 800; color: #047857;">
-                    <span class="dash-pct-counter" data-target="{{ contratos_dashboard.pct_global|unlocalize }}">0</span>% liquidado ({{ contratos_dashboard.soma_ja_pago_fmt }} de {{ contratos_dashboard.soma_total_contratos_fmt }})
-                </span>
-            </div>
-            <div class="dash-ct-track" title="Já pago: {{ contratos_dashboard.soma_ja_pago_fmt }} ({{ contratos_dashboard.pct_global }}%) | Empenhado em aberto: {{ contratos_dashboard.soma_empenhado_pendente_fmt }} ({{ contratos_dashboard.pct_empenhado_pendente_global }}%) | Falta: {{ contratos_dashboard.soma_falta_finalizar_fmt }}">
-                <div class="dash-ct-seg dash-ct-paid" data-width="{{ contratos_dashboard.pct_global|unlocalize }}" style="width: 0%;"></div>
-                {% if contratos_dashboard.pct_empenhado_pendente_global > 0 %}
-                <div class="dash-ct-seg dash-ct-committed" data-width="{{ contratos_dashboard.pct_empenhado_pendente_global|unlocalize }}" style="width: 0%;"></div>
-                {% endif %}
-            </div>
-            <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 7px; font-size: 11px; color: var(--text-secondary);">
-                <span style="display: inline-flex; align-items: center; gap: 5px;"><span style="width: 9px; height: 9px; border-radius: 3px; background: linear-gradient(90deg, #10b981, #059669); display: inline-block;"></span> Já Pago ({{ contratos_dashboard.pct_global }}%)</span>
-                <span style="display: inline-flex; align-items: center; gap: 5px;"><span style="width: 9px; height: 9px; border-radius: 3px; background: repeating-linear-gradient(45deg, #8b5cf6, #8b5cf6 3px, #c4b5fd 3px, #c4b5fd 6px); display: inline-block;"></span> Empenhado em aberto ({{ contratos_dashboard.pct_empenhado_pendente_global }}%)</span>
-                <span style="display: inline-flex; align-items: center; gap: 5px;"><span style="width: 9px; height: 9px; border-radius: 3px; background: #e2e8f0; border: 1px solid #cbd5e1; display: inline-block;"></span> Falta p/ finalizar ({{ contratos_dashboard.soma_falta_finalizar_fmt }})</span>
-            </div>
-        </div>
-
-        <div class="chart-card" style="padding: 0; overflow: hidden;">
+            <div class="chart-card" style="padding: 0; overflow: hidden;">
                 <div style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
                     <div style="font-size: 14px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 7px;">
                         <span>🩺</span>

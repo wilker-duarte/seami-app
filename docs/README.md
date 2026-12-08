@@ -1,4 +1,4 @@
-# 📚 Documentação Oficial do Sistema SEAMI (v2.7)
+# 📚 Documentação Oficial do Sistema SEAMI (v2.8)
 ## Acompanhamento e Gestão de Presença Infantil
 
 Bem-vindo à documentação técnica e operacional do **SEAMI (Sistema Educacional de Acompanhamento e Monitoramento Infantil)**. Este repositório de documentos detalha todos os fluxos de trabalho, regras de negócio, permissões de acesso por perfil e a integração entre os módulos do sistema.
@@ -24,7 +24,7 @@ Bem-vindo à documentação técnica e operacional do **SEAMI (Sistema Educacion
 
 ```mermaid
 graph TD
-    A[Portal SEAMI v2.7] --> B[Painel Geral / Dashboard Inteligente]
+    A[Portal SEAMI v2.8] --> B[Painel Geral / Dashboard Inteligente]
     
     B --> C[Módulo I: Controle de Frequência]
     B --> D[Módulo II: Caderno de Registros]
