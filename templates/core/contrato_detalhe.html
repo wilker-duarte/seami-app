@@ -402,6 +402,7 @@
                                 <thead>
                                     <tr style="background: var(--bg-body); border-bottom: 1px solid var(--border-color); color: var(--text-secondary); font-size: 10.5px; text-transform: uppercase;">
                                         <th style="padding: 7px 12px;">Nº Fatura / NF</th>
+                                        <th style="padding: 7px 12px;">Nº Processo (Pagamento)</th>
                                         <th style="padding: 7px 12px;">Nº Empenho</th>
                                         <th style="padding: 7px 12px; text-align: right;">Valor (R$)</th>
                                         <th style="padding: 7px 12px; text-align: center;">Emissão / Venc.</th>
@@ -416,6 +417,7 @@
                                             {{ fat.numero_fatura }}
                                             {% if fat.documento_url %}<a href="{{ fat.documento_url }}" target="_blank" style="margin-left: 5px; font-size: 11px; color: #0284c7; text-decoration: none;">📎 NF</a>{% endif %}
                                         </td>
+                                        <td style="padding: 8px 12px; font-weight: 600; color: #0f766e;">{{ fat.numero_processo|default:"-" }}</td>
                                         <td style="padding: 8px 12px; color: var(--text-secondary);">{{ fat.numero_empenho|default:"-" }}</td>
                                         <td style="padding: 8px 12px; text-align: right; font-weight: 800;">{{ fat.valor_fmt }}</td>
                                         <td style="padding: 8px 12px; text-align: center; font-size: 11.5px; color: var(--text-secondary);">{{ fat.data_emissao|default:"-" }}{% if fat.data_vencimento %} / {{ fat.data_vencimento }}{% endif %}</td>
@@ -428,7 +430,7 @@
                                             </select>
                                         </td>
                                         <td style="padding: 8px 12px; text-align: right; white-space: nowrap;">
-                                            <button type="button" onclick='editarFatura({{ c.id }}, "{{ c.numero_contrato|escapejs }}", {{ fat.id }}, "{{ fat.competencia|escapejs }}", "{{ fat.numero_fatura|escapejs }}", "{{ fat.numero_empenho|escapejs }}", "{{ fat.valor_raw|escapejs }}", "{{ fat.data_emissao_iso }}", "{{ fat.data_vencimento_iso }}", "{{ fat.data_pagamento_iso }}", "{{ fat.status }}", "{{ fat.observacao|escapejs }}")'
+                                            <button type="button" onclick='editarFatura({{ c.id }}, "{{ c.numero_contrato|escapejs }}", {{ fat.id }}, "{{ fat.competencia|escapejs }}", "{{ fat.numero_fatura|escapejs }}", "{{ fat.numero_processo|escapejs }}", "{{ fat.numero_empenho|escapejs }}", "{{ fat.valor_raw|escapejs }}", "{{ fat.data_emissao_iso }}", "{{ fat.data_vencimento_iso }}", "{{ fat.data_pagamento_iso }}", "{{ fat.status }}", "{{ fat.observacao|escapejs }}")'
                                                 style="padding: 3px 8px; border-radius: 5px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary); font-size: 11px; font-weight: 700; cursor: pointer;">Editar</button>
                                             <button type="button" onclick='excluirFatura({{ fat.id }}, "{{ fat.numero_fatura|escapejs }}")'
                                                 style="padding: 3px 7px; border-radius: 5px; border: 1px solid #fca5a5; background: #fff1f2; color: #b91c1c; font-size: 11px; cursor: pointer; margin-left: 3px;">✕</button>
@@ -581,6 +583,12 @@
                     <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Nº da Fatura / Nota Fiscal *</label>
                     <input type="text" id="fatura-numero" required placeholder="Ex: NF-004821" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13px; color: var(--text-primary); box-sizing: border-box;">
                 </div>
+            </div>
+
+            <div>
+                <label style="display: block; font-size: 12.5px; font-weight: 700; color: #0f766e; margin-bottom: 6px;">Nº do Processo de Pagamento</label>
+                <input type="text" id="fatura-processo" placeholder="Ex: 25000.098765/2026-42" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid #99f6e4; background: var(--bg-input); font-size: 13px; font-weight: 600; color: var(--text-primary); box-sizing: border-box;">
+                <span style="font-size: 11px; color: var(--text-secondary); margin-top: 3px; display: block;">Cada pagamento/fatura pode possuir seu próprio nº de processo dentro do contrato nº {{ c.numero_contrato }}.</span>
             </div>
 
             <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
@@ -930,6 +938,7 @@
         const now = new Date();
         document.getElementById('fatura-competencia').value = competenciaPadrao || `${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
         document.getElementById('fatura-numero').value = '';
+        document.getElementById('fatura-processo').value = '';
         document.getElementById('fatura-valor').value = valorPadrao || '';
         document.getElementById('fatura-empenho').value = empenhoPadrao || '';
         document.getElementById('fatura-status').value = 'pendente';
@@ -940,13 +949,14 @@
         document.getElementById('fatura-documento').value = '';
         document.getElementById('modal-fatura-form').style.display = 'flex';
     }
-    function editarFatura(contratoId, numContrato, fatId, comp, numFat, empenho, valor, dtEmi, dtVenc, dtPag, status, obs) {
+    function editarFatura(contratoId, numContrato, fatId, comp, numFat, numProc, empenho, valor, dtEmi, dtVenc, dtPag, status, obs) {
         document.getElementById('modal-fatura-title').innerText = `Editar Fatura ${numFat}`;
         document.getElementById('btn-submit-fatura-text').innerText = 'Atualizar Fatura';
         document.getElementById('fatura-contrato-id').value = contratoId;
         document.getElementById('fatura-id').value = fatId;
         document.getElementById('fatura-competencia').value = comp || '';
         document.getElementById('fatura-numero').value = numFat || '';
+        document.getElementById('fatura-processo').value = numProc || '';
         document.getElementById('fatura-empenho').value = empenho || '';
         document.getElementById('fatura-valor').value = valor || '';
         document.getElementById('fatura-data-emissao').value = dtEmi || '';
@@ -965,6 +975,7 @@
         fd.append('fatura_id', document.getElementById('fatura-id').value || '');
         fd.append('competencia', document.getElementById('fatura-competencia').value.trim());
         fd.append('numero_fatura', document.getElementById('fatura-numero').value.trim());
+        fd.append('numero_processo', document.getElementById('fatura-processo').value.trim());
         fd.append('numero_empenho', document.getElementById('fatura-empenho').value.trim());
         fd.append('valor', document.getElementById('fatura-valor').value.trim());
         fd.append('data_emissao', document.getElementById('fatura-data-emissao').value);

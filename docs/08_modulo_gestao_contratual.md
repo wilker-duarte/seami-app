@@ -19,6 +19,7 @@ Seguindo o mesmo padrão visual da aba de Convênios, a listagem principal exibe
 * **Alertas de Pagamento**: Destaca contratos com mês atual ou anterior em aberto na listagem, nos detalhes do contrato e no resumo do **Painel Geral**.
 
 ### 1.3. Controle Mensal de Faturas (`FaturaContrato`) e Anexos em ZIP (`AnexoContrato`)
+* **Processo Individual por Pagamento (`numero_processo`)**: Cada fatura/pagamento possui seu próprio campo de Nº do Processo (SEI) dentro do mesmo contrato, exibido na tabela de faturas, no formulário de cadastro/edição e nas exportações.
 * **Soma Automática por Mês**: Notas fiscais/faturas pertencentes à mesma competência são agrupadas e somadas automaticamente até completar o valor mensal do contrato, exibindo o percentual liquidado e eventual saldo faltante.
 * **Situação com Alteração Rápida**: `Pendente / A Conferir`, `Atestada`, `Paga / Liquidada` e `Com Glosa / Divergência`.
 * **Download de Todos os Anexos em ZIP (`/gestao-contratual/contratos/<id>/anexos/baixar-zip/`)**: Compacta em um único arquivo `.zip` todos os anexos diretos do contrato (`Anexos_Contrato/`) e todos os documentos/NFs das faturas vinculadas (`Faturas_NF/`), com tratamento automático de nomes duplicados.

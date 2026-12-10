@@ -89,14 +89,14 @@
         </h3>
 
         <div class="metrics-grid" style="grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 16px;">
-            <!-- Card 1: Total Geral de Alunos (Simultâneos Ativos no Período) -->
+            <!-- Card 1: Total Geral de Alunos (Somente Matrículas Ativas) -->
             <div class="metric-card" onclick="openClassModal('all')" style="border-left: 4px solid var(--brand-primary); cursor: pointer; transition: transform 0.2s, box-shadow 0.2s;">
                 <div class="metric-header">
                     <span class="metric-title" style="font-weight: 700;">Total Geral de Alunos</span>
                     <div class="metric-icon-box" style="background-color: var(--brand-light); color: var(--brand-primary); font-size: 16px;">🏫</div>
                 </div>
                 <div class="metric-value" style="font-size: 32px; font-weight: 800;">{{ metrics.total_alunos }}</div>
-                <div class="metric-footer text-secondary"><span>Pico simultâneo ativo &middot; Clique para ver</span></div>
+                <div class="metric-footer text-secondary"><span>Matrículas ativas no sistema &middot; Clique para ver</span></div>
             </div>
 
             <!-- Card 2 (NOVO): Máxima de Alunos Matriculados no Período (Ativos + Novos + Desligados) -->
@@ -197,6 +197,14 @@
                 </p>
             </div>
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <a href="{% url 'core:relatorios' %}?tab=permanencia" style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: #5b21b6; text-decoration: none; background: rgba(124,58,237,0.08); padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(124,58,237,0.22); transition: all 0.2s;">
+                    <i data-lucide="hourglass" style="width: 15px; height: 15px;"></i>
+                    <span>Estudo de Permanência</span>
+                </a>
+                <a href="{% url 'core:relatorios' %}?tab=responsaveis_nao_ms" style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: #0369a1; text-decoration: none; background: rgba(2,132,199,0.08); padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(2,132,199,0.22); transition: all 0.2s;">
+                    <i data-lucide="id-card" style="width: 15px; height: 15px;"></i>
+                    <span>Responsáveis (Exceto MS)</span>
+                </a>
                 {% if user.is_authenticated and user.pode_acessar_gestao_contratual %}
                 <a href="{% url 'core:gestao_contratual' %}?tab=convenios" style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: #047857; text-decoration: none; background: rgba(16,185,129,0.09); padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(16,185,129,0.25); transition: all 0.2s;">
                     <i data-lucide="file-signature" style="width: 15px; height: 15px;"></i>

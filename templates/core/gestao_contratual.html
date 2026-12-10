@@ -789,7 +789,7 @@
         const headers = [
             'No do Contrato', 'Processo SEI', 'Objeto', 'Fornecedor', 'Status Contrato',
             'Valor Mensal', 'Valor Anual', 'No Empenho Contrato', 'Vigencia Inicio', 'Vigencia Fim',
-            'Competencia Fatura', 'No Fatura / NF', 'Empenho Fatura', 'Valor Fatura', 'Situacao Fatura', 'Data Pagamento'
+            'Competencia Fatura', 'No Fatura / NF', 'Processo Pagamento (Fatura)', 'Empenho Fatura', 'Valor Fatura', 'Situacao Fatura', 'Data Pagamento'
         ];
         const rows = [headers.join(';')];
         const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -800,14 +800,14 @@
                 rows.push([
                     esc(c.numero_contrato), esc(c.numero_processo_sei), esc(c.objeto), esc(c.empresa_contratada), esc(c.status_display),
                     esc(c.valor_mensal_fmt), esc(c.valor_anual_fmt), esc(c.numero_empenho), esc(c.data_inicio), esc(c.data_fim),
-                    esc('-'), esc('-'), esc('-'), esc('-'), esc('-'), esc('-')
+                    esc('-'), esc('-'), esc('-'), esc('-'), esc('-'), esc('-'), esc('-')
                 ].join(';'));
             } else {
                 faturas.forEach(f => {
                     rows.push([
                         esc(c.numero_contrato), esc(c.numero_processo_sei), esc(c.objeto), esc(c.empresa_contratada), esc(c.status_display),
                         esc(c.valor_mensal_fmt), esc(c.valor_anual_fmt), esc(c.numero_empenho), esc(c.data_inicio), esc(c.data_fim),
-                        esc(f.competencia), esc(f.numero_fatura), esc(f.numero_empenho || '-'), esc(f.valor_fmt), esc(f.status_display), esc(f.data_pagamento || '-')
+                        esc(f.competencia), esc(f.numero_fatura), esc(f.numero_processo || '-'), esc(f.numero_empenho || '-'), esc(f.valor_fmt), esc(f.status_display), esc(f.data_pagamento || '-')
                     ].join(';'));
                 });
             }

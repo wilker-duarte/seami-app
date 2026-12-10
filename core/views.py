@@ -128,8 +128,18 @@ def build_dashboard_context(request):
         sem_turma_vinculada = False
         all_active_students_dropdown = Aluno.objects.ativos().select_related('turma', 'orgao', 'orgao_responsavel', 'orgao_responsavel_2').order_by('nome')
 
-    # Base de alunos matriculados DENTRO DO PERÍODO FILTRADO (date_start a effective_date_end):
-    # - Não contabiliza entradas previstas (futuras) com data_entrada > today
+    # Base de alunos COM MATRÍCULA ATIVA (nunca contabiliza crianças desativadas / desligadas)
+    alunos_ativos_atuais_qs = Aluno.objects.ativos().select_related(
+        'turma', 'orgao', 'orgao_responsavel', 'orgao_responsavel_2'
+    ).order_by('nome')
+    if is_professor:
+        if sem_turma_vinculada:
+            alunos_ativos_atuais_qs = alunos_ativos_atuais_qs.none()
+        else:
+            alunos_ativos_atuais_qs = alunos_ativos_atuais_qs.filter(turma__in=turmas_qs)
+
+    # Base de alunos matriculados DENTRO DO PERÍODO FILTRADO (usado exclusivamente no card
+    # "Máxima de Alunos no Período", que soma ativos + novos + desligados no período):
     effective_date_end = min(date_end, today)
     if date_start > today:
         alunos_periodo_qs = Aluno.objects.none()
@@ -151,46 +161,29 @@ def build_dashboard_context(request):
         else:
             alunos_periodo_qs = alunos_periodo_qs.filter(turma__in=turmas_qs)
 
-    all_active_students = alunos_periodo_qs
+    # Somente crianças com matrícula ativa (para Total Geral, Salas, Órgãos e modais de ativos)
+    all_active_students = alunos_ativos_atuais_qs
 
-    # Filtro adicional de sala e criança para os cards do topo do Painel Geral
+    # Filtro adicional de sala e criança para o card "Total Geral de Alunos" (somente matrículas ativas)
+    alunos_card_ativos_qs = alunos_ativos_atuais_qs
     alunos_card_total_qs = alunos_periodo_qs
     if classroom_filter:
         c_clean_top = classroom_filter.replace('Sala', '').replace('sala', '').strip()
-        alunos_card_total_qs = alunos_card_total_qs.filter(
+        q_room_top = (
             Q(turma__nome__iexact=classroom_filter) |
             Q(turma__nome__iexact=c_clean_top) |
             Q(turma_id=classroom_filter if classroom_filter.isdigit() else None)
         )
+        alunos_card_ativos_qs = alunos_card_ativos_qs.filter(q_room_top)
+        alunos_card_total_qs = alunos_card_total_qs.filter(q_room_top)
     if student_id_filter and str(student_id_filter).isdigit():
+        alunos_card_ativos_qs = alunos_card_ativos_qs.filter(id=int(student_id_filter))
         alunos_card_total_qs = alunos_card_total_qs.filter(id=int(student_id_filter))
 
-    alunos_card_total_list = list(alunos_card_total_qs)
-    datas_candidatas_pico = {date_start, effective_date_end} if date_start <= today else set()
-    for al_p in alunos_card_total_list:
-        if al_p.data_entrada and date_start <= al_p.data_entrada <= effective_date_end:
-            datas_candidatas_pico.add(al_p.data_entrada)
-        if al_p.data_desligamento and date_start <= al_p.data_desligamento <= effective_date_end:
-            datas_candidatas_pico.add(al_p.data_desligamento)
-            if al_p.data_desligamento > date_start:
-                datas_candidatas_pico.add(al_p.data_desligamento - timedelta(days=1))
-
-    max_alunos_matriculados_periodo = 0
-    for d_ref in sorted(datas_candidatas_pico):
-        c_simultaneo = sum(
-            1 for al_p in alunos_card_total_list
-            if (not al_p.data_entrada or al_p.data_entrada <= d_ref) and
-               ((al_p.ativo and not al_p.data_desligamento) or (al_p.data_desligamento and al_p.data_desligamento >= d_ref))
-        )
-        if c_simultaneo > max_alunos_matriculados_periodo:
-            max_alunos_matriculados_periodo = c_simultaneo
-
-    if max_alunos_matriculados_periodo == 0 and alunos_card_total_list:
-        max_alunos_matriculados_periodo = len(alunos_card_total_list)
-
-    total_alunos_ativos = max_alunos_matriculados_periodo
+    total_alunos_ativos = alunos_card_ativos_qs.count()
 
     # Quantidade máxima acumulada de alunos matriculados no período (ativos + novos + desligados)
+    alunos_card_total_list = list(alunos_card_total_qs)
     total_alunos_periodo_acumulado = len(alunos_card_total_list)
     alunos_periodo_ativos_count = 0
     alunos_periodo_novos_count = 0
@@ -274,29 +267,8 @@ def build_dashboard_context(request):
             'emoji': '🏫', 'age': t.faixa_etaria, 'bg_icon': '#f1f5f9',
             'color_val': '#334155', 'color_foot': '#64748b'
         })
-        alunos_turma = t.alunos.filter(filtro_periodo_alunos) if date_start <= today else t.alunos.none()
-        alunos_turma_list = list(alunos_turma)
-        datas_pico_turma = {date_start, effective_date_end} if date_start <= today else set()
-        for al_t in alunos_turma_list:
-            if al_t.data_entrada and date_start <= al_t.data_entrada <= effective_date_end:
-                datas_pico_turma.add(al_t.data_entrada)
-            if al_t.data_desligamento and date_start <= al_t.data_desligamento <= effective_date_end:
-                datas_pico_turma.add(al_t.data_desligamento)
-                if al_t.data_desligamento > date_start:
-                    datas_pico_turma.add(al_t.data_desligamento - timedelta(days=1))
-        count_turma = max(
-            (
-                sum(
-                    1 for al_t in alunos_turma_list
-                    if (not al_t.data_entrada or al_t.data_entrada <= d_t) and
-                       ((al_t.ativo and not al_t.data_desligamento) or (al_t.data_desligamento and al_t.data_desligamento > d_t))
-                )
-                for d_t in datas_pico_turma
-            ),
-            default=0
-        )
-        if count_turma == 0 and alunos_turma_list:
-            count_turma = len(alunos_turma_list)
+        alunos_turma = t.alunos.ativos().order_by('nome')
+        count_turma = alunos_turma.count()
         deslig_turma = desligamentos_qs.filter(turma=t).count()
 
         salas_cards_data.append({
@@ -1230,6 +1202,137 @@ def dashboard_view(request):
     return render(request, 'core/dashboard.html', context)
 
 
+def _normalizar_texto_rel(texto):
+    """Remove acentos e normaliza para minúsculas para buscas e classificações de relatório."""
+    import unicodedata
+    if not texto:
+        return ''
+    nfkd = unicodedata.normalize('NFKD', str(texto))
+    return ''.join(c for c in nfkd if not unicodedata.combining(c)).lower().strip()
+
+
+def _is_orgao_ministerio_saude(orgao):
+    """Retorna True se o órgão for o Órgão Central (Ministério da Saúde / MS)."""
+    if not orgao:
+        return False
+    if getattr(orgao, 'is_central', False):
+        return True
+    sigla_norm = _normalizar_texto_rel(getattr(orgao, 'sigla', ''))
+    nome_norm = _normalizar_texto_rel(getattr(orgao, 'nome', ''))
+    if sigla_norm in ('ms', 'min. saude', 'minsaude'):
+        return True
+    if 'ministerio da saude' in nome_norm:
+        return True
+    return False
+
+
+_REGRAS_DOENCAS_RELATORIO = [
+    # (nome_padrao, contagiosa, categoria_risco, cid_prefixos, palavras_chave)
+    ('Síndrome Mão-Pé-Boca', True, 'Alto Risco (Surto)', ['B08.4', 'B084'], ['mao pe boca', 'mao-pe-boca', 'coxsackie']),
+    ('Conjuntivite', True, 'Alto Risco (Surto)', ['H10'], ['conjuntivite']),
+    ('Varicela (Catapora)', True, 'Alto Risco (Surto)', ['B01'], ['varicela', 'catapora']),
+    ('Gastroenterite / Virose Intestinal / Diarreia', True, 'Alto Risco (Surto)', ['A08', 'A09', 'K52'], ['gastroenterite', 'diarreia', 'rotavirus', 'virose intestinal', 'vomito e diarreia', 'infeccao intestinal']),
+    ('COVID-19', True, 'Alto Risco (Surto)', ['U07', 'B34.2', 'B342'], ['covid', 'sars-cov', 'coronavirus']),
+    ('Bronquiolite / VSR', True, 'Alto Risco (Surto)', ['J21'], ['bronquiolite', 'vsr', 'sincicial']),
+    ('Influenza / Gripe / Síndrome Gripal / IVAS', True, 'Moderado (Respiratória)', ['J00', 'J06', 'J09', 'J10', 'J11'], ['influenza', 'gripe', 'sindrome gripal', 'ivas', 'resfriado', 'rinofaringite', 'coriza', 'estado gripal']),
+    ('Pneumonia', True, 'Moderado (Respiratória)', ['J12', 'J13', 'J14', 'J15', 'J16', 'J17', 'J18'], ['pneumonia']),
+    ('Amigdalite / Faringite / Estreptococose', True, 'Moderado (Respiratória)', ['J02', 'J03'], ['amigdalite', 'faringite', 'dor de garganta', 'garganta inflamada', 'estreptococo']),
+    ('Escarlatina', True, 'Alto Risco (Surto)', ['A38'], ['escarlatina']),
+    ('Impetigo / Infecção Cutânea Contagiosa', True, 'Alto Risco (Surto)', ['L01'], ['impetigo']),
+    ('Escabiose (Sarna)', True, 'Alto Risco (Surto)', ['B86'], ['escabiose', 'sarna']),
+    ('Pediculose (Piolho)', True, 'Alto Risco (Surto)', ['B85'], ['pediculose', 'piolho', 'lendea']),
+    ('Caxumba (Parotidite)', True, 'Alto Risco (Surto)', ['B26'], ['caxumba', 'parotidite']),
+    ('Sarampo / Rubéola / Exantema Viral', True, 'Alto Risco (Surto)', ['B05', 'B06', 'B08', 'B09'], ['sarampo', 'rubeola', 'roseola', 'exantema']),
+    ('Meningite', True, 'Alto Risco (Notificação)', ['G00', 'G01', 'G02', 'G03', 'A39'], ['meningite']),
+    ('Estomatite / Herpes', True, 'Moderado (Contato)', ['B00', 'K12'], ['estomatite', 'herpes', 'afta']),
+    ('Dengue / Arbovirose', True, 'Monitoramento (Vetor)', ['A90', 'A91', 'A92'], ['dengue', 'chikungunya', 'zika']),
+    ('Virose (Inespecífica)', True, 'Moderado (Viral)', ['B34'], ['virose', 'infeccao viral', 'viral']),
+    # Não contagiosas / clínicas gerais
+    ('Otite (Infecção de Ouvido)', False, 'Não Contagiosa', ['H65', 'H66'], ['otite', 'dor de ouvido']),
+    ('Asma / Bronquite / Alergia / Rinite / Sinusite', False, 'Não Contagiosa', ['J01', 'J20', 'J30', 'J45', 'L50'], ['asma', 'bronquite', 'rinite', 'sinusite', 'alergia', 'urticaria', 'crise alergica', 'tosse alergica']),
+    ('Febre (Sem Diagnóstico Específico)', False, 'Em Observação', ['R50'], ['febre', 'febril', 'pico febril']),
+    ('Vômito / Dor Abdominal / Mal-Estar', False, 'Em Observação', ['R10', 'R11'], ['vomito', 'dor abdominal', 'dor de barriga', 'nausea', 'mal estar', 'mal-estar']),
+    ('Trauma / Queda / Escoriação', False, 'Não Contagiosa', ['S00', 'S01', 'S09', 'T14'], ['queda', 'trauma', 'batida', 'escoriacao', 'machucado', 'fratura']),
+    ('Consulta / Exame / Vacinação / Acompanhamento', False, 'Rotina / Preventivo', ['Z00', 'Z01', 'Z23', 'Z24', 'Z25', 'Z26', 'Z27', 'Z76'], ['consulta', 'pediatra', 'exame', 'vacina', 'dentista', 'retorno medico', 'acompanhamento', 'terapia', 'fono']),
+]
+
+
+def _classificar_doenca_relatorio(cid='', motivo='', observacao=''):
+    """
+    Normaliza CID + motivo + observação em um diagnóstico padronizado e indica se
+    a condição possui potencial contagioso para monitoramento epidemiológico.
+    """
+    import re
+    cid_clean = (cid or '').strip().upper()
+    motivo_clean = (motivo or '').strip()
+    obs_clean = (observacao or '').strip()
+
+    # Tenta extrair um CID-10 do texto se o campo cid estiver vazio (ex: "J06.9", "H10", "A09")
+    if not cid_clean:
+        m_cid = re.search(r'\b([A-Z]\d{2}(?:\.\d{1,2})?)\b', f"{motivo_clean} {obs_clean}".upper())
+        if m_cid:
+            cid_clean = m_cid.group(1)
+
+    texto_norm = _normalizar_texto_rel(f"{motivo_clean} {obs_clean}")
+
+    # 1. Match por CID-10
+    if cid_clean:
+        cid_nodot = cid_clean.replace('.', '')
+        for nome, contagiosa, categoria, cid_prefs, _ in _REGRAS_DOENCAS_RELATORIO:
+            for pref in cid_prefs:
+                pref_u = pref.upper()
+                if cid_clean.startswith(pref_u) or cid_nodot.startswith(pref_u.replace('.', '')):
+                    return {
+                        'doenca': nome,
+                        'contagiosa': contagiosa,
+                        'categoria_risco': categoria,
+                        'cid_detectado': cid_clean,
+                    }
+
+    # 2. Match por palavras-chave
+    if texto_norm:
+        for nome, contagiosa, categoria, _, keywords in _REGRAS_DOENCAS_RELATORIO:
+            for kw in keywords:
+                if kw in texto_norm:
+                    return {
+                        'doenca': nome,
+                        'contagiosa': contagiosa,
+                        'categoria_risco': categoria,
+                        'cid_detectado': cid_clean,
+                    }
+
+    # 3. Fallback: usa CID ou motivo informado
+    if cid_clean:
+        resumo = motivo_clean[:42] if motivo_clean else 'Diagnóstico CID'
+        return {
+            'doenca': f"CID {cid_clean} — {resumo}",
+            'contagiosa': False,
+            'categoria_risco': 'CID Específico',
+            'cid_detectado': cid_clean,
+        }
+    if motivo_clean:
+        nome_custom = motivo_clean[:55]
+        return {
+            'doenca': nome_custom,
+            'contagiosa': False,
+            'categoria_risco': 'Outro Motivo',
+            'cid_detectado': '',
+        }
+    if obs_clean:
+        return {
+            'doenca': obs_clean[:55],
+            'contagiosa': False,
+            'categoria_risco': 'Outro Motivo',
+            'cid_detectado': '',
+        }
+    return {
+        'doenca': 'Sem Diagnóstico / Motivo Não Informado',
+        'contagiosa': False,
+        'categoria_risco': 'Sem Informação',
+        'cid_detectado': '',
+    }
+
+
 def build_relatorios_context(request):
     """
     Constrói o dicionário de contexto completo da Página de Relatórios do Caderno SEAMI.
@@ -1244,10 +1347,11 @@ def build_relatorios_context(request):
     this_month_start = date(today.year, today.month, 1)
     this_month_end = date(today.year, today.month, num_days_this_month)
 
+    valid_tabs = ['faltas', 'atrasos', 'frequencia', 'matriculas', 'doencas', 'permanencia', 'responsaveis_nao_ms']
     active_tab = request.GET.get('subtab', request.GET.get('tab', 'faltas')).strip()
-    if active_tab == 'relatorios' or active_tab not in ['faltas', 'atrasos', 'frequencia', 'matriculas']:
+    if active_tab == 'relatorios' or active_tab not in valid_tabs:
         active_tab = request.GET.get('subtab', request.GET.get('tab_relatorio', 'faltas')).strip()
-        if active_tab not in ['faltas', 'atrasos', 'frequencia', 'matriculas']:
+        if active_tab not in valid_tabs:
             active_tab = 'faltas'
 
     date_start_str = request.GET.get('date_start')
@@ -1255,6 +1359,13 @@ def build_relatorios_context(request):
     classroom_filter = request.GET.get('classroom', '').strip()
     student_id_filter = request.GET.get('student_id', '').strip()
     justified_filter = request.GET.get('justified', 'all').strip()
+    orgao_filter_rel = request.GET.get('orgao_id', '').strip()
+    apenas_contagiosas_filter = request.GET.get('contagiosas', 'all').strip().lower()
+    origem_doenca_filter = request.GET.get('origem_doenca', 'todas').strip().lower()
+    if apenas_contagiosas_filter not in ['all', 'sim']:
+        apenas_contagiosas_filter = 'all'
+    if origem_doenca_filter not in ['todas', 'caderno', 'enfermaria']:
+        origem_doenca_filter = 'todas'
     status_aluno_filter = request.GET.get('status_aluno', request.GET.get('status', 'all')).strip().lower()
     if status_aluno_filter not in ['ativos', 'inativos', 'ativo', 'inativo', 'all']:
         status_aluno_filter = 'all'
@@ -2018,6 +2129,535 @@ def build_relatorios_context(request):
                 'matriculados_ativos': mat_t,
             })
 
+    # =========================================================================
+    # 5. ABA RELATÓRIO DE FALTAS E ATESTADOS CONSOLIDADO POR DOENÇA (CONTÁGIO)
+    # =========================================================================
+    from collections import defaultdict
+    import statistics
+
+    doencas_registros_list = []
+    chaves_caderno_doenca = set()
+
+    # 5A. Ocorrências do Caderno SEAMI (Atestados Médicos e Faltas no período)
+    if origem_doenca_filter in ['todas', 'caderno']:
+        oc_doencas_qs = OcorrenciaCaderno.objects.filter(
+            tipo__in=[TipoOcorrencia.ATESTADO, TipoOcorrencia.FALTA],
+            data__lte=date_end
+        ).filter(
+            Q(data_fim__gte=date_start) |
+            (Q(data_fim__isnull=True) & Q(data__gte=date_start))
+        ).select_related('aluno', 'turma', 'aluno__turma').order_by('-data', 'aluno__nome')
+
+        if classroom_filter:
+            oc_doencas_qs = oc_doencas_qs.filter(
+                Q(turma__nome__iexact=classroom_filter) |
+                Q(turma__nome__iexact=classroom_clean) |
+                Q(aluno__turma__nome__iexact=classroom_filter) |
+                Q(aluno__turma__nome__iexact=classroom_clean) |
+                Q(turma_id=classroom_filter if classroom_filter.isdigit() else None)
+            )
+        if student_id_filter and str(student_id_filter).isdigit():
+            oc_doencas_qs = oc_doencas_qs.filter(aluno_id=int(student_id_filter))
+        if status_aluno_filter == 'ativos':
+            oc_doencas_qs = oc_doencas_qs.filter(aluno__ativo=True)
+        elif status_aluno_filter == 'inativos':
+            oc_doencas_qs = oc_doencas_qs.filter(aluno__ativo=False)
+
+        for oc in oc_doencas_qs:
+            d_ini = max(oc.data, date_start)
+            d_fim = min(oc.data_fim or oc.data, date_end)
+            dias_afast = max(1, (d_fim - d_ini).days + 1)
+
+            if oc.aluno_id:
+                dc = d_ini
+                while dc <= d_fim:
+                    chaves_caderno_doenca.add((oc.aluno_id, dc))
+                    dc += timedelta(days=1)
+
+            clf = _classificar_doenca_relatorio(oc.cid, oc.motivo, oc.observacao)
+            if apenas_contagiosas_filter == 'sim' and not clf['contagiosa']:
+                continue
+
+            turma_obj = oc.turma or (oc.aluno.turma if oc.aluno else None)
+            turma_nome = turma_obj.nome if turma_obj else 'Geral'
+            turma_style = cores_salas.get(turma_nome.lower().strip(), {'bg': '#f1f5f9', 'color': '#475569', 'border': '#cbd5e1', 'emoji': '🏫'})
+            origem_lbl = 'Atestado Médico' if oc.tipo == TipoOcorrencia.ATESTADO else ('Falta Justificada' if oc.justificado else 'Falta (Caderno)')
+            periodo_fmt = (
+                f"{oc.data.strftime('%d/%m/%Y')} a {oc.data_fim.strftime('%d/%m/%Y')}"
+                if (oc.data_fim and oc.data_fim != oc.data)
+                else oc.data.strftime('%d/%m/%Y')
+            )
+
+            doencas_registros_list.append({
+                'data': oc.data,
+                'data_iso': oc.data.isoformat(),
+                'periodo_fmt': periodo_fmt,
+                'dias': dias_afast,
+                'aluno_id': oc.aluno_id or 0,
+                'aluno_nome': oc.aluno.nome if oc.aluno else 'Não informado',
+                'is_aluno_ativo': oc.aluno.ativo if oc.aluno else True,
+                'turma_nome': turma_nome,
+                'turma_style': turma_style,
+                'origem': origem_lbl,
+                'origem_tipo': 'atestado' if oc.tipo == TipoOcorrencia.ATESTADO else 'falta',
+                'doenca': clf['doenca'],
+                'contagiosa': clf['contagiosa'],
+                'categoria_risco': clf['categoria_risco'],
+                'cid': clf['cid_detectado'] or (oc.cid or ''),
+                'motivo_original': (oc.motivo or oc.observacao or '').strip() or 'Não especificado',
+                'documento_url': oc.documento.url if oc.documento else '',
+            })
+
+        # 5B. Faltas da Chamada Diária com observação clínica que não estão no Caderno
+        for row_f in faltas_tabela_list:
+            al_obj = row_f.get('aluno')
+            al_id = al_obj.id if al_obj else None
+            dt_f = row_f.get('data')
+            if al_id and (al_id, dt_f) in chaves_caderno_doenca:
+                continue
+            mot_f = (row_f.get('motivo') or '').strip()
+            cid_f = (row_f.get('cid') or '').strip()
+            if not mot_f and not cid_f:
+                continue
+            clf = _classificar_doenca_relatorio(cid_f, mot_f, '')
+            if apenas_contagiosas_filter == 'sim' and not clf['contagiosa']:
+                continue
+            turma_nome = row_f.get('turma_nome') or 'Geral'
+            turma_style = row_f.get('turma_style') or {'bg': '#f1f5f9', 'color': '#475569', 'border': '#cbd5e1', 'emoji': '🏫'}
+            doencas_registros_list.append({
+                'data': dt_f,
+                'data_iso': dt_f.isoformat() if dt_f else '',
+                'periodo_fmt': dt_f.strftime('%d/%m/%Y') if dt_f else '-',
+                'dias': 1,
+                'aluno_id': al_id or 0,
+                'aluno_nome': row_f.get('aluno_nome') or 'Não informado',
+                'is_aluno_ativo': row_f.get('is_aluno_ativo', True),
+                'turma_nome': turma_nome,
+                'turma_style': turma_style,
+                'origem': 'Chamada (Justificada)' if row_f.get('is_justificada') else 'Chamada (Falta)',
+                'origem_tipo': 'falta',
+                'doenca': clf['doenca'],
+                'contagiosa': clf['contagiosa'],
+                'categoria_risco': clf['categoria_risco'],
+                'cid': clf['cid_detectado'] or cid_f,
+                'motivo_original': mot_f or 'Não especificado',
+                'documento_url': row_f['comprovante'].url if row_f.get('comprovante') else '',
+            })
+
+    # 5C. Atendimentos da Enfermaria no período (enriquece vigilância epidemiológica)
+    if origem_doenca_filter in ['todas', 'enfermaria']:
+        enf_doencas_qs = AtendimentoEnfermaria.objects.ativos().filter(
+            data_atendimento__range=(date_start, date_end)
+        ).select_related('aluno', 'aluno__turma').order_by('-data_atendimento', '-horario')
+
+        if classroom_filter:
+            enf_doencas_qs = enf_doencas_qs.filter(
+                Q(aluno__turma__nome__iexact=classroom_filter) |
+                Q(aluno__turma__nome__iexact=classroom_clean) |
+                Q(aluno__turma_id=classroom_filter if classroom_filter.isdigit() else None)
+            )
+        if student_id_filter and str(student_id_filter).isdigit():
+            enf_doencas_qs = enf_doencas_qs.filter(aluno_id=int(student_id_filter))
+        if status_aluno_filter == 'ativos':
+            enf_doencas_qs = enf_doencas_qs.filter(aluno__ativo=True)
+        elif status_aluno_filter == 'inativos':
+            enf_doencas_qs = enf_doencas_qs.filter(aluno__ativo=False)
+
+        for at in enf_doencas_qs:
+            mot_full = ' — '.join([x for x in [(at.motivo or '').strip(), (at.motivo_detalhado or '').strip()] if x])
+            clf = _classificar_doenca_relatorio(at.cid, mot_full, at.observacoes_medicas)
+            if apenas_contagiosas_filter == 'sim' and not clf['contagiosa']:
+                continue
+            turma_nome = at.aluno.turma.nome if (at.aluno and at.aluno.turma) else 'Geral'
+            turma_style = cores_salas.get(turma_nome.lower().strip(), {'bg': '#f1f5f9', 'color': '#475569', 'border': '#cbd5e1', 'emoji': '🏫'})
+            doencas_registros_list.append({
+                'data': at.data_atendimento,
+                'data_iso': at.data_atendimento.isoformat() if at.data_atendimento else '',
+                'periodo_fmt': at.data_atendimento.strftime('%d/%m/%Y') if at.data_atendimento else '-',
+                'dias': 1,
+                'aluno_id': at.aluno_id or 0,
+                'aluno_nome': at.aluno.nome if at.aluno else 'Não informado',
+                'is_aluno_ativo': at.aluno.ativo if at.aluno else True,
+                'turma_nome': turma_nome,
+                'turma_style': turma_style,
+                'origem': 'Enfermaria (Saída Imediata)' if at.saida_imediata else 'Enfermaria',
+                'origem_tipo': 'enfermaria',
+                'doenca': clf['doenca'],
+                'contagiosa': clf['contagiosa'],
+                'categoria_risco': clf['categoria_risco'],
+                'cid': clf['cid_detectado'] or (at.cid or ''),
+                'motivo_original': mot_full or (at.observacoes_medicas or '').strip() or 'Atendimento clínico',
+                'documento_url': '',
+            })
+
+    doencas_registros_list.sort(key=lambda x: (x['data_iso'], x['aluno_nome']), reverse=True)
+
+    # Consolidação agrupada por Doença + Detecção de Surtos/Clusters por Sala
+    doencas_agg_map = {}
+    for rec in doencas_registros_list:
+        key_d = rec['doenca']
+        if key_d not in doencas_agg_map:
+            doencas_agg_map[key_d] = {
+                'doenca': key_d,
+                'contagiosa': rec['contagiosa'],
+                'categoria_risco': rec['categoria_risco'],
+                'cids_set': set(),
+                'ocorrencias': 0,
+                'atestados_count': 0,
+                'faltas_count': 0,
+                'enfermaria_count': 0,
+                'dias_afastamento': 0,
+                'alunos_set': set(),
+                'salas_alunos': defaultdict(set),
+                'ultima_data': rec['data'],
+            }
+        g = doencas_agg_map[key_d]
+        g['ocorrencias'] += 1
+        g['dias_afastamento'] += rec['dias']
+        if rec['origem_tipo'] == 'atestado':
+            g['atestados_count'] += 1
+        elif rec['origem_tipo'] == 'enfermaria':
+            g['enfermaria_count'] += 1
+        else:
+            g['faltas_count'] += 1
+        if rec['cid']:
+            g['cids_set'].add(rec['cid'])
+        if rec['aluno_id']:
+            g['alunos_set'].add(rec['aluno_id'])
+            g['salas_alunos'][rec['turma_nome']].add(rec['aluno_id'])
+        if rec['data'] and (not g['ultima_data'] or rec['data'] > g['ultima_data']):
+            g['ultima_data'] = rec['data']
+
+    doencas_consolidado_list = []
+    doencas_alertas_surto = []
+    salas_em_alerta_set = set()
+
+    for g in doencas_agg_map.values():
+        salas_resumo = []
+        salas_cluster = []
+        for sala_n, al_set in sorted(g['salas_alunos'].items(), key=lambda kv: (-len(kv[1]), kv[0])):
+            qtd_s = len(al_set)
+            salas_resumo.append(f"{sala_n} ({qtd_s})")
+            if g['contagiosa'] and qtd_s >= 2:
+                salas_cluster.append({'sala': sala_n, 'criancas': qtd_s})
+                salas_em_alerta_set.add(sala_n)
+
+        is_alerta_surto = bool(g['contagiosa'] and (len(salas_cluster) > 0 or len(g['alunos_set']) >= 3))
+        if is_alerta_surto:
+            doencas_alertas_surto.append({
+                'doenca': g['doenca'],
+                'categoria_risco': g['categoria_risco'],
+                'total_criancas': len(g['alunos_set']),
+                'total_ocorrencias': g['ocorrencias'],
+                'salas_cluster': [f"Sala {sc['sala']} ({sc['criancas']} crianças)" for sc in salas_cluster] or [f"Sala {s}" for s in salas_resumo],
+                'ultima_data': g['ultima_data'].strftime('%d/%m/%Y') if g['ultima_data'] else '-',
+            })
+
+        doencas_consolidado_list.append({
+            'doenca': g['doenca'],
+            'contagiosa': g['contagiosa'],
+            'categoria_risco': g['categoria_risco'],
+            'cids_str': ', '.join(sorted(g['cids_set'])) if g['cids_set'] else '-',
+            'ocorrencias': g['ocorrencias'],
+            'atestados_count': g['atestados_count'],
+            'faltas_count': g['faltas_count'],
+            'enfermaria_count': g['enfermaria_count'],
+            'dias_afastamento': g['dias_afastamento'],
+            'criancas_unicas': len(g['alunos_set']),
+            'salas_afetadas_str': ', '.join(salas_resumo) if salas_resumo else '-',
+            'is_alerta_surto': is_alerta_surto,
+            'ultima_data_fmt': g['ultima_data'].strftime('%d/%m/%Y') if g['ultima_data'] else '-',
+        })
+
+    doencas_consolidado_list.sort(
+        key=lambda x: (x['is_alerta_surto'], x['contagiosa'], x['ocorrencias'], x['criancas_unicas']),
+        reverse=True
+    )
+
+    doencas_top12 = sorted(doencas_consolidado_list, key=lambda x: x['ocorrencias'], reverse=True)[:12]
+    doencas_chart_data = {
+        'labels': [x['doenca'][:32] for x in doencas_top12],
+        'ocorrencias': [x['ocorrencias'] for x in doencas_top12],
+        'criancas': [x['criancas_unicas'] for x in doencas_top12],
+        'colors': ['#dc2626' if x['contagiosa'] else '#6366f1' for x in doencas_top12],
+    }
+
+    doencas_cards = {
+        'total_ocorrencias': len(doencas_registros_list),
+        'total_contagiosas': sum(1 for r in doencas_registros_list if r['contagiosa']),
+        'doencas_distintas': len(doencas_consolidado_list),
+        'criancas_impactadas': len({r['aluno_id'] for r in doencas_registros_list if r['aluno_id']}),
+        'alertas_surto_count': len(doencas_alertas_surto),
+        'salas_alerta_count': len(salas_em_alerta_set),
+    }
+
+    # =========================================================================
+    # 6. ABA ESTUDO DE PERMANÊNCIA DA CRIANÇA POR ÓRGÃO (ENTRADA ATÉ SAÍDA)
+    # =========================================================================
+    orgaos_todos_rel = list(Orgao.objects.all().order_by('-is_central', 'nome'))
+    alunos_perm_qs = Aluno.objects.all().select_related('turma', 'orgao', 'orgao_responsavel').order_by('nome')
+    if classroom_filter:
+        alunos_perm_qs = alunos_perm_qs.filter(
+            Q(turma__nome__iexact=classroom_filter) |
+            Q(turma__nome__iexact=classroom_clean) |
+            Q(turma_id=classroom_filter if classroom_filter.isdigit() else None)
+        )
+    if status_aluno_filter == 'ativos':
+        alunos_perm_qs = alunos_perm_qs.filter(ativo=True)
+    elif status_aluno_filter == 'inativos':
+        alunos_perm_qs = alunos_perm_qs.filter(ativo=False)
+
+    perm_orgaos_map = {}
+    permanencia_criancas_list = []
+
+    for al in alunos_perm_qs:
+        dt_ent = al.data_entrada or (timezone.localtime(al.criado_em).date() if al.criado_em else today)
+        if dt_ent > today:
+            continue  # Ignora pré-matrículas futuras que ainda não iniciaram
+        is_desligado_efetivo = (not al.ativo) or (bool(al.data_desligamento) and al.data_desligamento <= today)
+        if is_desligado_efetivo and al.data_desligamento:
+            dt_saida = al.data_desligamento
+            saida_label = dt_saida.strftime('%d/%m/%Y')
+            situacao_lbl = 'Desligado'
+        else:
+            dt_saida = today
+            saida_label = f"Ativo ({today.strftime('%d/%m/%Y')})"
+            situacao_lbl = 'Ativo'
+
+        if dt_saida < dt_ent:
+            dt_saida = dt_ent
+
+        dias_perm = max(1, (dt_saida - dt_ent).days + 1)
+        meses_perm = round(dias_perm / 30.4375, 1)
+
+        org_obj = al.orgao or al.orgao_responsavel
+        if org_obj:
+            org_key = org_obj.id
+            org_nome = org_obj.nome
+            org_sigla = org_obj.sigla or org_obj.nome
+            org_central = bool(org_obj.is_central)
+        else:
+            org_key = 0
+            org_nome = 'Sem Órgão Vinculado'
+            org_sigla = 'S/O'
+            org_central = False
+
+        if org_key not in perm_orgaos_map:
+            perm_orgaos_map[org_key] = {
+                'orgao_id': org_key,
+                'orgao_nome': org_nome,
+                'orgao_sigla': org_sigla,
+                'is_central': org_central,
+                'dias_list': [],
+                'dias_desligados_list': [],
+                'ativos': 0,
+                'desligados': 0,
+            }
+        g_org = perm_orgaos_map[org_key]
+        g_org['dias_list'].append(dias_perm)
+        if is_desligado_efetivo:
+            g_org['desligados'] += 1
+            g_org['dias_desligados_list'].append(dias_perm)
+        else:
+            g_org['ativos'] += 1
+
+        if not orgao_filter_rel or (orgao_filter_rel.isdigit() and int(orgao_filter_rel) == org_key):
+            turma_nome = al.turma.nome if al.turma else 'Geral'
+            turma_style = cores_salas.get(turma_nome.lower().strip(), {'bg': '#f1f5f9', 'color': '#475569', 'border': '#cbd5e1', 'emoji': '🏫'})
+            permanencia_criancas_list.append({
+                'aluno_id': al.id,
+                'aluno_nome': al.nome,
+                'turma_nome': turma_nome,
+                'turma_style': turma_style,
+                'orgao_id': org_key,
+                'orgao_nome': org_nome,
+                'orgao_sigla': org_sigla,
+                'is_central': org_central,
+                'data_entrada_iso': dt_ent.isoformat(),
+                'data_entrada_fmt': dt_ent.strftime('%d/%m/%Y'),
+                'data_saida_iso': dt_saida.isoformat(),
+                'data_saida_fmt': saida_label,
+                'dias': dias_perm,
+                'meses': meses_perm,
+                'is_ativo': not is_desligado_efetivo,
+                'situacao': situacao_lbl,
+            })
+
+    permanencia_orgaos_list = []
+    for g_org in perm_orgaos_map.values():
+        d_list = g_org['dias_list']
+        tot_c = len(d_list)
+        if tot_c == 0:
+            continue
+        media_d = round(sum(d_list) / tot_c, 1)
+        media_m = round(media_d / 30.4375, 1)
+        mediana_d = statistics.median(d_list)
+        mediana_m = round(mediana_d / 30.4375, 1)
+        min_d = min(d_list)
+        max_d = max(d_list)
+        min_m = round(min_d / 30.4375, 1)
+        max_m = round(max_d / 30.4375, 1)
+        taxa_ret = round((g_org['ativos'] / tot_c) * 100, 1)
+        media_desl_m = (
+            round((sum(g_org['dias_desligados_list']) / len(g_org['dias_desligados_list'])) / 30.4375, 1)
+            if g_org['dias_desligados_list'] else None
+        )
+        permanencia_orgaos_list.append({
+            'orgao_id': g_org['orgao_id'],
+            'orgao_nome': g_org['orgao_nome'],
+            'orgao_sigla': g_org['orgao_sigla'],
+            'is_central': g_org['is_central'],
+            'total_criancas': tot_c,
+            'ativos': g_org['ativos'],
+            'desligados': g_org['desligados'],
+            'taxa_retencao': taxa_ret,
+            'media_dias': media_d,
+            'media_meses': media_m,
+            'mediana_meses': mediana_m,
+            'min_dias': min_d,
+            'max_dias': max_d,
+            'min_meses': min_m,
+            'max_meses': max_m,
+            'media_meses_desligados': media_desl_m,
+        })
+
+    # Ordena do órgão com maior média de permanência (em dias) para o menor
+    permanencia_orgaos_list.sort(key=lambda x: (x['media_dias'], x['taxa_retencao'], x['total_criancas']), reverse=True)
+    for idx_p, item_p in enumerate(permanencia_orgaos_list, start=1):
+        item_p['rank'] = idx_p
+
+    permanencia_criancas_list.sort(key=lambda x: (-x['dias'], x['aluno_nome']))
+
+    orgaos_validos_perm = [o for o in permanencia_orgaos_list if o['orgao_id'] != 0]
+    lider_tempo_perm = orgaos_validos_perm[0] if orgaos_validos_perm else (permanencia_orgaos_list[0] if permanencia_orgaos_list else None)
+    lider_retencao_perm = (
+        max(orgaos_validos_perm, key=lambda x: (x['taxa_retencao'], x['media_dias'], x['total_criancas']))
+        if orgaos_validos_perm else None
+    )
+    todos_dias_perm = [c['dias'] for c in permanencia_criancas_list]
+    media_geral_dias_perm = round(sum(todos_dias_perm) / len(todos_dias_perm), 1) if todos_dias_perm else 0.0
+    media_geral_meses_perm = round(media_geral_dias_perm / 30.4375, 1) if todos_dias_perm else 0.0
+
+    permanencia_cards = {
+        'lider_tempo': lider_tempo_perm,
+        'lider_retencao': lider_retencao_perm,
+        'media_geral_dias': media_geral_dias_perm,
+        'media_geral_meses': media_geral_meses_perm,
+        'total_criancas': len(permanencia_criancas_list),
+        'total_ativos': sum(1 for c in permanencia_criancas_list if c['is_ativo']),
+        'total_desligados': sum(1 for c in permanencia_criancas_list if not c['is_ativo']),
+        'total_orgaos': len(permanencia_orgaos_list),
+    }
+
+    permanencia_chart_data = {
+        'labels': [o['orgao_sigla'][:22] for o in permanencia_orgaos_list],
+        'media_meses': [o['media_meses'] for o in permanencia_orgaos_list],
+        'taxa_retencao': [o['taxa_retencao'] for o in permanencia_orgaos_list],
+        'total_criancas': [o['total_criancas'] for o in permanencia_orgaos_list],
+    }
+
+    # =========================================================================
+    # 7. ABA RESPONSÁVEIS (NOME E CPF) — EXCETO VÍNCULO COM O MS
+    # =========================================================================
+    alunos_resp_qs = Aluno.objects.all().select_related(
+        'turma', 'orgao', 'orgao_responsavel', 'orgao_responsavel_2'
+    ).order_by('nome')
+    if classroom_filter:
+        alunos_resp_qs = alunos_resp_qs.filter(
+            Q(turma__nome__iexact=classroom_filter) |
+            Q(turma__nome__iexact=classroom_clean) |
+            Q(turma_id=classroom_filter if classroom_filter.isdigit() else None)
+        )
+    if status_aluno_filter == 'ativos':
+        alunos_resp_qs = alunos_resp_qs.filter(ativo=True)
+    elif status_aluno_filter == 'inativos':
+        alunos_resp_qs = alunos_resp_qs.filter(ativo=False)
+
+    orgaos_nao_ms_list = [o for o in orgaos_todos_rel if not _is_orgao_ministerio_saude(o)]
+    responsaveis_nao_ms_list = []
+    criancas_nao_ms_set = set()
+    orgaos_nao_ms_repr_set = set()
+    com_cpf_count = 0
+
+    for al in alunos_resp_qs:
+        # Exclui crianças vinculadas ao Ministério da Saúde (Órgão Central / MS)
+        if _is_orgao_ministerio_saude(al.orgao):
+            continue
+
+        turma_nome = al.turma.nome if al.turma else 'Geral'
+        turma_style = cores_salas.get(turma_nome.lower().strip(), {'bg': '#f1f5f9', 'color': '#475569', 'border': '#cbd5e1', 'emoji': '🏫'})
+        status_al_str = 'Ativo' if al.ativo else 'Inativo'
+        orgao_crianca_str = (al.orgao.sigla or al.orgao.nome) if al.orgao else 'Sem Órgão'
+
+        candidatos_resp = [
+            (
+                '1º Responsável',
+                (al.nome_responsavel or '').strip(),
+                (al.cpf_responsavel or '').strip(),
+                (al.telefone_responsavel or '').strip(),
+                (al.email_responsavel or '').strip(),
+                al.orgao_responsavel or al.orgao,
+            ),
+        ]
+        if any([
+            (al.nome_responsavel_2 or '').strip(),
+            (al.cpf_responsavel_2 or '').strip(),
+            (al.telefone_responsavel_2 or '').strip(),
+            (al.email_responsavel_2 or '').strip(),
+        ]):
+            candidatos_resp.append((
+                '2º Responsável',
+                (al.nome_responsavel_2 or '').strip(),
+                (al.cpf_responsavel_2 or '').strip(),
+                (al.telefone_responsavel_2 or '').strip(),
+                (al.email_responsavel_2 or '').strip(),
+                al.orgao_responsavel_2 or al.orgao,
+            ))
+
+        for vinculo_lbl, nome_r, cpf_r, tel_r, email_r, org_r in candidatos_resp:
+            # Exclui qualquer responsável cujo órgão de lotação seja o Ministério da Saúde
+            if _is_orgao_ministerio_saude(org_r):
+                continue
+            if not nome_r and not cpf_r:
+                continue
+            if orgao_filter_rel and orgao_filter_rel.isdigit():
+                if not org_r or org_r.id != int(orgao_filter_rel):
+                    continue
+
+            org_r_nome = org_r.nome if org_r else 'Sem Órgão Vinculado'
+            org_r_sigla = (org_r.sigla or org_r.nome) if org_r else 'S/O'
+            criancas_nao_ms_set.add(al.id)
+            if org_r:
+                orgaos_nao_ms_repr_set.add(org_r.id)
+            if cpf_r:
+                com_cpf_count += 1
+
+            responsaveis_nao_ms_list.append({
+                'aluno_id': al.id,
+                'nome_responsavel': nome_r or 'Não informado',
+                'cpf_responsavel': cpf_r,
+                'vinculo': vinculo_lbl,
+                'orgao_nome': org_r_nome,
+                'orgao_sigla': org_r_sigla,
+                'orgao_crianca': orgao_crianca_str,
+                'aluno_nome': al.nome,
+                'turma_nome': turma_nome,
+                'turma_style': turma_style,
+                'is_aluno_ativo': al.ativo,
+                'aluno_status_display': status_al_str,
+                'telefone': tel_r,
+                'email': email_r,
+            })
+
+    responsaveis_nao_ms_list.sort(key=lambda x: (x['orgao_sigla'], x['nome_responsavel'], x['aluno_nome']))
+    responsaveis_nao_ms_cards = {
+        'total_responsaveis': len(responsaveis_nao_ms_list),
+        'total_criancas': len(criancas_nao_ms_set),
+        'com_cpf': com_cpf_count,
+        'sem_cpf': max(0, len(responsaveis_nao_ms_list) - com_cpf_count),
+        'total_orgaos': len(orgaos_nao_ms_repr_set),
+    }
+
     context = {
         'today': today.isoformat(),
         'current_year': current_year,
@@ -2028,7 +2668,12 @@ def build_relatorios_context(request):
         'student_id_filter': int(student_id_filter) if student_id_filter else '',
         'justified_filter': justified_filter,
         'status_aluno_filter': status_aluno_filter,
+        'orgao_filter_rel': int(orgao_filter_rel) if orgao_filter_rel.isdigit() else '',
+        'apenas_contagiosas_filter': apenas_contagiosas_filter,
+        'origem_doenca_filter': origem_doenca_filter,
         'turmas': turmas_qs,
+        'orgaos_todos': orgaos_todos_rel,
+        'orgaos_nao_ms': orgaos_nao_ms_list,
         'all_students': all_students_qs,
 
         # ==========================================
@@ -2109,6 +2754,29 @@ def build_relatorios_context(request):
             'saidas_prev': mat_evolucao_saidas_prev,
         }),
         'mat_tabela': mat_tabela_list,
+
+        # ==========================================
+        # 5. DADOS ABA DOENÇAS (FALTAS & ATESTADOS POR DOENÇA)
+        # ==========================================
+        'doencas_cards': doencas_cards,
+        'doencas_alertas_surto': doencas_alertas_surto,
+        'doencas_consolidado': doencas_consolidado_list,
+        'doencas_registros': doencas_registros_list,
+        'doencas_chart_json': json.dumps(doencas_chart_data),
+
+        # ==========================================
+        # 6. DADOS ABA PERMANÊNCIA POR ÓRGÃO
+        # ==========================================
+        'permanencia_cards': permanencia_cards,
+        'permanencia_orgaos': permanencia_orgaos_list,
+        'permanencia_criancas': permanencia_criancas_list,
+        'permanencia_chart_json': json.dumps(permanencia_chart_data),
+
+        # ==========================================
+        # 7. DADOS ABA RESPONSÁVEIS EXCETO MS (NOME & CPF)
+        # ==========================================
+        'responsaveis_nao_ms_cards': responsaveis_nao_ms_cards,
+        'responsaveis_nao_ms_tabela': responsaveis_nao_ms_list,
 
         'active_tab': 'reports',
         'active_module': None,
@@ -2237,6 +2905,55 @@ def relatorios_view(request):
                     row['deslig_realizados'],
                     row['deslig_previstos'],
                     row['matriculados_ativos']
+                ])
+        elif active_tab == 'doencas':
+            writer.writerow(['Doença / Diagnóstico', 'Potencial Contagioso', 'Categoria de Risco', 'CID(s)', 'Ocorrências', 'Atestados', 'Faltas', 'Enfermaria', 'Dias de Afastamento', 'Crianças Únicas', 'Salas Afetadas', 'Alerta de Surto'])
+            for row in context['doencas_consolidado']:
+                writer.writerow([
+                    row['doenca'],
+                    'Sim' if row['contagiosa'] else 'Não',
+                    row['categoria_risco'],
+                    row['cids_str'],
+                    row['ocorrencias'],
+                    row['atestados_count'],
+                    row['faltas_count'],
+                    row['enfermaria_count'],
+                    row['dias_afastamento'],
+                    row['criancas_unicas'],
+                    row['salas_afetadas_str'],
+                    'SIM - MONITORAR' if row['is_alerta_surto'] else 'Não',
+                ])
+        elif active_tab == 'permanencia':
+            writer.writerow(['Ranking', 'Órgão', 'Sigla', 'Total Crianças', 'Ativas', 'Desligadas', 'Taxa Retenção Ativa (%)', 'Permanência Média (Meses)', 'Permanência Média (Dias)', 'Mediana (Meses)', 'Mínima (Meses)', 'Máxima (Meses)'])
+            for row in context['permanencia_orgaos']:
+                writer.writerow([
+                    row['rank'],
+                    row['orgao_nome'],
+                    row['orgao_sigla'],
+                    row['total_criancas'],
+                    row['ativos'],
+                    row['desligados'],
+                    f"{row['taxa_retencao']}%",
+                    row['media_meses'],
+                    row['media_dias'],
+                    row['mediana_meses'],
+                    row['min_meses'],
+                    row['max_meses'],
+                ])
+        elif active_tab == 'responsaveis_nao_ms':
+            writer.writerow(['Nome do Responsável', 'CPF', 'Vínculo', 'Órgão do Responsável', 'Sigla', 'Criança', 'Sala / Turma', 'Status Matrícula', 'Telefone', 'E-mail'])
+            for row in context['responsaveis_nao_ms_tabela']:
+                writer.writerow([
+                    row['nome_responsavel'],
+                    row['cpf_responsavel'] or 'Não informado',
+                    row['vinculo'],
+                    row['orgao_nome'],
+                    row['orgao_sigla'],
+                    row['aluno_nome'],
+                    f"Sala {row['turma_nome']}",
+                    row['aluno_status_display'],
+                    row['telefone'],
+                    row['email'],
                 ])
 
         return response
@@ -2422,9 +3139,11 @@ def central_exportacao_view(request):
                         "restricoes_alimentares": a.restricoes_alimentares or "",
                         "comorbidades": a.comorbidades or "",
                         "nome_responsavel": a.nome_responsavel,
+                        "cpf_responsavel": a.cpf_responsavel,
                         "telefone_responsavel": a.telefone_responsavel,
                         "email_responsavel": a.email_responsavel,
                         "nome_responsavel_2": a.nome_responsavel_2,
+                        "cpf_responsavel_2": a.cpf_responsavel_2,
                         "telefone_responsavel_2": a.telefone_responsavel_2,
                         "email_responsavel_2": a.email_responsavel_2,
                     }
@@ -2441,8 +3160,8 @@ def central_exportacao_view(request):
                     "ID", "Nome da Criança", "Turma ID", "Turma / Sala", "Turno", "Data de Nascimento",
                     "Data de Entrada", "Data de Desligamento", "Status Ativo", "Acompanhamento Especial",
                     "Observações Acompanhamento", "Dias de Acompanhamento", "Alergias", "Restrições Alimentares", "Comorbidades",
-                    "Nome do Responsável", "Telefone do Responsável", "E-mail do Responsável",
-                    "Nome do 2º Responsável", "Telefone do 2º Responsável", "E-mail do 2º Responsável"
+                    "Nome do Responsável", "CPF do Responsável", "Telefone do Responsável", "E-mail do Responsável",
+                    "Nome do 2º Responsável", "CPF do 2º Responsável", "Telefone do 2º Responsável", "E-mail do 2º Responsável"
                 ])
                 for a in qs:
                     w.writerow([
@@ -2462,9 +3181,11 @@ def central_exportacao_view(request):
                         a.restricoes_alimentares or "",
                         a.comorbidades or "",
                         a.nome_responsavel,
+                        a.cpf_responsavel,
                         a.telefone_responsavel,
                         a.email_responsavel,
                         a.nome_responsavel_2,
+                        a.cpf_responsavel_2,
                         a.telefone_responsavel_2,
                         a.email_responsavel_2,
                     ])

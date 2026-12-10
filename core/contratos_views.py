@@ -625,6 +625,7 @@ def montar_dados_contrato(c, today=None):
             'contrato_id': c.id,
             'competencia': fat.competencia,
             'numero_fatura': fat.numero_fatura,
+            'numero_processo': fat.numero_processo or '',
             'numero_empenho': fat.numero_empenho or '',
             'valor': float(val_fat),
             'valor_fmt': format_brl(val_fat),
@@ -1354,6 +1355,7 @@ def salvar_fatura_contrato_api(request, contrato_id):
         fatura_id = data.get('fatura_id')
         competencia = (data.get('competencia') or '').strip()
         numero_fatura = (data.get('numero_fatura') or '').strip()
+        numero_processo = (data.get('numero_processo') or '').strip()
         numero_empenho = (data.get('numero_empenho') or '').strip()
         valor = parse_decimal_brl(data.get('valor'))
         data_emissao = parse_optional_date(data.get('data_emissao'))
@@ -1373,6 +1375,7 @@ def salvar_fatura_contrato_api(request, contrato_id):
             fatura = get_object_or_404(FaturaContrato, id=int(fatura_id), contrato=contrato)
             fatura.competencia = competencia
             fatura.numero_fatura = numero_fatura
+            fatura.numero_processo = numero_processo
             fatura.numero_empenho = numero_empenho
             fatura.valor = valor
             fatura.data_emissao = data_emissao
@@ -1389,6 +1392,7 @@ def salvar_fatura_contrato_api(request, contrato_id):
                 contrato=contrato,
                 competencia=competencia,
                 numero_fatura=numero_fatura,
+                numero_processo=numero_processo,
                 numero_empenho=numero_empenho or contrato.numero_empenho,
                 valor=valor,
                 data_emissao=data_emissao,

@@ -633,6 +633,13 @@
                                    style="width: 100%; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border-color); background-color: var(--bg-input); font-size: 13.5px; color: var(--text-primary); outline: none; box-sizing: border-box;">
                         </div>
                         <div>
+                            <label style="display: block; font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">
+                                CPF do Responsável
+                            </label>
+                            <input type="text" name="cpf_responsavel" id="field-cpf-responsavel" maxlength="14" placeholder="000.000.000-00" oninput="formatarCPFInput(this)"
+                                   style="width: 100%; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border-color); background-color: var(--bg-input); font-size: 13.5px; color: var(--text-primary); outline: none; box-sizing: border-box;">
+                        </div>
+                        <div>
                             <label style="display: block; font-size: 12px; font-weight: 700; color: #1e40af; margin-bottom: 6px;">
                                 🏛️ Órgão de Lotação (Convênio da Criança) *
                             </label>
@@ -678,6 +685,13 @@
                                 Nome do 2º Responsável
                             </label>
                             <input type="text" name="nome_responsavel_2" id="field-responsavel-2" placeholder="Ex: Avó, Tio, Outro tutor"
+                                   style="width: 100%; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border-color); background-color: var(--bg-input); font-size: 13.5px; color: var(--text-primary); outline: none; box-sizing: border-box;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">
+                                CPF do 2º Responsável
+                            </label>
+                            <input type="text" name="cpf_responsavel_2" id="field-cpf-responsavel-2" maxlength="14" placeholder="000.000.000-00" oninput="formatarCPFInput(this)"
                                    style="width: 100%; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border-color); background-color: var(--bg-input); font-size: 13.5px; color: var(--text-primary); outline: none; box-sizing: border-box;">
                         </div>
                         <div>
@@ -950,6 +964,15 @@
         }
     }
 
+    function formatarCPFInput(el) {
+        if (!el) return;
+        let v = String(el.value || '').replace(/\D/g, '').slice(0, 11);
+        if (v.length > 9) v = v.replace(/(\d{3})(\d{3})(\d{3})(\d{1,2})/, '$1.$2.$3-$4');
+        else if (v.length > 6) v = v.replace(/(\d{3})(\d{3})(\d{1,3})/, '$1.$2.$3');
+        else if (v.length > 3) v = v.replace(/(\d{3})(\d{1,3})/, '$1.$2');
+        el.value = v;
+    }
+
     function openStudentModal() {
         document.getElementById('modal-student-title').innerText = 'Novo Aluno';
         document.getElementById('form-action').value = 'create';
@@ -991,10 +1014,12 @@
 
         document.getElementById('field-orgao').value = '';
         document.getElementById('field-responsavel').value = '';
+        document.getElementById('field-cpf-responsavel').value = '';
         document.getElementById('field-orgao-responsavel').value = '';
         document.getElementById('field-telefone').value = '';
         document.getElementById('field-email-responsavel').value = '';
         document.getElementById('field-responsavel-2').value = '';
+        document.getElementById('field-cpf-responsavel-2').value = '';
         document.getElementById('field-orgao-responsavel-2').value = '';
         document.getElementById('field-telefone-2').value = '';
         document.getElementById('field-email-responsavel-2').value = '';
@@ -1165,10 +1190,12 @@
 
         document.getElementById('field-orgao').value = st.orgao_id || '';
         document.getElementById('field-responsavel').value = st.nome_responsavel || '';
+        document.getElementById('field-cpf-responsavel').value = st.cpf_responsavel || '';
         document.getElementById('field-orgao-responsavel').value = st.orgao_responsavel_id || '';
         document.getElementById('field-telefone').value = st.telefone_responsavel || '';
         document.getElementById('field-email-responsavel').value = st.email_responsavel || '';
         document.getElementById('field-responsavel-2').value = st.nome_responsavel_2 || '';
+        document.getElementById('field-cpf-responsavel-2').value = st.cpf_responsavel_2 || '';
         document.getElementById('field-orgao-responsavel-2').value = st.orgao_responsavel_2_id || '';
         document.getElementById('field-telefone-2').value = st.telefone_responsavel_2 || '';
         document.getElementById('field-email-responsavel-2').value = st.email_responsavel_2 || '';
@@ -1227,7 +1254,7 @@
             ? `<a href="mailto:${st.email_responsavel}" style="color: var(--color-primary, #4f46e5); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; word-break: break-all;">${st.email_responsavel} <i data-lucide="mail" style="width: 13px; height: 13px;"></i></a>`
             : `<span style="color: var(--text-light);">Não informado</span>`;
 
-        let hasResp2 = Boolean(st.nome_responsavel_2 || st.telefone_responsavel_2 || st.email_responsavel_2);
+        let hasResp2 = Boolean(st.nome_responsavel_2 || st.cpf_responsavel_2 || st.telefone_responsavel_2 || st.email_responsavel_2);
 
         let tel2Link = st.telefone_responsavel_2
             ? `<a href="https://wa.me/55${st.telefone_responsavel_2.replace(/\D/g, '')}" target="_blank" style="color: #16a34a; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">${st.telefone_responsavel_2} <i data-lucide="message-circle" style="width: 13px; height: 13px;"></i></a>`
@@ -1392,6 +1419,7 @@
                         </div>
                         <div style="font-size: 13.5px; font-weight: 700; color: var(--text-primary);">${st.nome_responsavel || 'Não informado'}</div>
                         <div style="font-size: 12px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px; margin-top: 2px;">
+                            <div><strong style="color: var(--text-secondary);">🪪 CPF:</strong> <strong style="color: var(--text-primary);">${st.cpf_responsavel || 'Não informado'}</strong></div>
                             <div><strong style="color: var(--text-secondary);">🏛️ Órgão de Lotação:</strong> <strong style="color: #1e40af;">${st.orgao_responsavel_display || 'Não informado'}</strong></div>
                             <div><strong style="color: var(--text-secondary);">Telefone:</strong> ${tel1Link}</div>
                             <div><strong style="color: var(--text-secondary);">E-mail:</strong> ${email1Link}</div>
@@ -1407,6 +1435,7 @@
                         ${hasResp2 ? `
                             <div style="font-size: 13.5px; font-weight: 700; color: var(--text-primary);">${st.nome_responsavel_2 || 'Não informado'}</div>
                             <div style="font-size: 12px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px; margin-top: 2px;">
+                                <div><strong style="color: var(--text-secondary);">🪪 CPF:</strong> <strong style="color: var(--text-primary);">${st.cpf_responsavel_2 || 'Não informado'}</strong></div>
                                 <div><strong style="color: var(--text-secondary);">🏛️ Órgão de Lotação:</strong> <strong style="color: #1e40af;">${st.orgao_responsavel_2_display || 'Não informado'}</strong></div>
                                 <div><strong style="color: var(--text-secondary);">Telefone:</strong> ${tel2Link}</div>
                                 <div><strong style="color: var(--text-secondary);">E-mail:</strong> ${email2Link}</div>

@@ -1300,9 +1300,11 @@ def lista_alunos_view(request):
             comorbidades = ', '.join(dict.fromkeys(comorbidades_list))
 
             nome_responsavel = request.POST.get('nome_responsavel', '').strip()
+            cpf_responsavel = request.POST.get('cpf_responsavel', '').strip()
             telefone_responsavel = request.POST.get('telefone_responsavel', '').strip()
             email_responsavel = request.POST.get('email_responsavel', '').strip()
             nome_responsavel_2 = request.POST.get('nome_responsavel_2', '').strip()
+            cpf_responsavel_2 = request.POST.get('cpf_responsavel_2', '').strip()
             telefone_responsavel_2 = request.POST.get('telefone_responsavel_2', '').strip()
             email_responsavel_2 = request.POST.get('email_responsavel_2', '').strip()
             ativo = request.POST.get('ativo') == 'on'
@@ -1367,10 +1369,12 @@ def lista_alunos_view(request):
                     restricoes_alimentares=restricoes_alimentares,
                     comorbidades=comorbidades,
                     nome_responsavel=nome_responsavel,
+                    cpf_responsavel=cpf_responsavel,
                     telefone_responsavel=telefone_responsavel,
                     email_responsavel=email_responsavel,
                     orgao_responsavel=orgao_resp_obj,
                     nome_responsavel_2=nome_responsavel_2,
+                    cpf_responsavel_2=cpf_responsavel_2,
                     telefone_responsavel_2=telefone_responsavel_2,
                     email_responsavel_2=email_responsavel_2,
                     orgao_responsavel_2=orgao_resp2_obj,
@@ -1409,10 +1413,12 @@ def lista_alunos_view(request):
                 aluno.restricoes_alimentares = restricoes_alimentares
                 aluno.comorbidades = comorbidades
                 aluno.nome_responsavel = nome_responsavel
+                aluno.cpf_responsavel = cpf_responsavel
                 aluno.telefone_responsavel = telefone_responsavel
                 aluno.email_responsavel = email_responsavel
                 aluno.orgao_responsavel = orgao_resp_obj
                 aluno.nome_responsavel_2 = nome_responsavel_2
+                aluno.cpf_responsavel_2 = cpf_responsavel_2
                 aluno.telefone_responsavel_2 = telefone_responsavel_2
                 aluno.email_responsavel_2 = email_responsavel_2
                 aluno.orgao_responsavel_2 = orgao_resp2_obj
@@ -1573,9 +1579,11 @@ def lista_alunos_view(request):
             'restricoes_alimentares': aluno.restricoes_alimentares or '',
             'comorbidades': aluno.comorbidades or '',
             'nome_responsavel': aluno.nome_responsavel or '',
+            'cpf_responsavel': aluno.cpf_responsavel or '',
             'telefone_responsavel': aluno.telefone_responsavel or '',
             'email_responsavel': aluno.email_responsavel or '',
             'nome_responsavel_2': aluno.nome_responsavel_2 or '',
+            'cpf_responsavel_2': aluno.cpf_responsavel_2 or '',
             'telefone_responsavel_2': aluno.telefone_responsavel_2 or '',
             'email_responsavel_2': aluno.email_responsavel_2 or '',
             'idade_formatada': aluno.idade_extenso,
@@ -1625,9 +1633,11 @@ def lista_alunos_view(request):
             'restricoes_alimentares': a['restricoes_alimentares'] or '',
             'comorbidades': a['comorbidades'] or '',
             'nome_responsavel': a['nome_responsavel'] or '',
+            'cpf_responsavel': a['cpf_responsavel'] or '',
             'telefone_responsavel': a['telefone_responsavel'] or '',
             'email_responsavel': a['email_responsavel'] or '',
             'nome_responsavel_2': a['nome_responsavel_2'] or '',
+            'cpf_responsavel_2': a['cpf_responsavel_2'] or '',
             'telefone_responsavel_2': a['telefone_responsavel_2'] or '',
             'email_responsavel_2': a['email_responsavel_2'] or '',
             'ativo': a['ativo'],

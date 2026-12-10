@@ -64,8 +64,8 @@ class AlunoAdmin(ExportActionMixin, admin.ModelAdmin):
     list_display = ('nome', 'turma', 'turno', 'orgao', 'orgao_responsavel', 'data_entrada', 'data_desligamento', 'has_acompanhamento', 'ativo')
     list_filter = ('turma', 'turno', 'orgao', 'orgao_responsavel', 'has_acompanhamento', 'ativo')
     search_fields = (
-        'nome', 'nome_responsavel', 'telefone_responsavel', 'email_responsavel',
-        'nome_responsavel_2', 'telefone_responsavel_2', 'email_responsavel_2',
+        'nome', 'nome_responsavel', 'cpf_responsavel', 'telefone_responsavel', 'email_responsavel',
+        'nome_responsavel_2', 'cpf_responsavel_2', 'telefone_responsavel_2', 'email_responsavel_2',
         'orgao__nome', 'orgao__sigla', 'orgao_responsavel__nome', 'orgao_responsavel__sigla',
         'acompanhamento_obs'
     )
@@ -237,7 +237,7 @@ class AtendimentoEnfermariaAdmin(ExportActionMixin, admin.ModelAdmin):
 class FaturaContratoInline(admin.TabularInline):
     model = FaturaContrato
     extra = 1
-    fields = ('competencia', 'numero_fatura', 'numero_empenho', 'valor', 'data_emissao', 'data_vencimento', 'data_pagamento', 'status')
+    fields = ('competencia', 'numero_fatura', 'numero_processo', 'numero_empenho', 'valor', 'data_emissao', 'data_vencimento', 'data_pagamento', 'status')
 
 
 class AnexoContratoInline(admin.TabularInline):
@@ -264,9 +264,9 @@ class AnexoContratoAdmin(ExportActionMixin, admin.ModelAdmin):
 
 @admin.register(FaturaContrato)
 class FaturaContratoAdmin(ExportActionMixin, admin.ModelAdmin):
-    list_display = ('contrato', 'competencia', 'numero_fatura', 'numero_empenho', 'valor', 'status', 'data_emissao', 'data_pagamento')
+    list_display = ('contrato', 'competencia', 'numero_fatura', 'numero_processo', 'numero_empenho', 'valor', 'status', 'data_emissao', 'data_pagamento')
     list_filter = ('status', 'contrato', 'data_emissao')
-    search_fields = ('numero_fatura', 'competencia', 'numero_empenho', 'contrato__numero_contrato', 'contrato__objeto')
+    search_fields = ('numero_fatura', 'numero_processo', 'competencia', 'numero_empenho', 'contrato__numero_contrato', 'contrato__objeto')
 
 
 @admin.register(RegistroNutricao)

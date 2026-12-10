@@ -40,6 +40,27 @@
                 <i data-lucide="user-plus" style="width: 16px; height: 16px;"></i>
                 <span>Matrícula / Desligamento</span>
             </a>
+
+            <a href="?tab=doencas{% if classroom_filter %}&classroom={{ classroom_filter }}{% endif %}&status_aluno={{ status_aluno_filter }}&date_start={{ date_start }}&date_end={{ date_end }}"
+               class="report-tab-btn {% if active_tab_nav == 'doencas' %}active{% endif %}"
+               style="text-decoration: none; padding: 9px 16px; border-radius: 10px; font-size: 13.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; transition: all 0.2s;">
+                <i data-lucide="activity" style="width: 16px; height: 16px;"></i>
+                <span>Faltas &amp; Atestados por Doença</span>
+            </a>
+
+            <a href="?tab=permanencia{% if classroom_filter %}&classroom={{ classroom_filter }}{% endif %}&status_aluno={{ status_aluno_filter }}&date_start={{ date_start }}&date_end={{ date_end }}"
+               class="report-tab-btn {% if active_tab_nav == 'permanencia' %}active{% endif %}"
+               style="text-decoration: none; padding: 9px 16px; border-radius: 10px; font-size: 13.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; transition: all 0.2s;">
+                <i data-lucide="hourglass" style="width: 16px; height: 16px;"></i>
+                <span>Permanência por Órgão</span>
+            </a>
+
+            <a href="?tab=responsaveis_nao_ms{% if classroom_filter %}&classroom={{ classroom_filter }}{% endif %}&status_aluno={{ status_aluno_filter }}&date_start={{ date_start }}&date_end={{ date_end }}"
+               class="report-tab-btn {% if active_tab_nav == 'responsaveis_nao_ms' %}active{% endif %}"
+               style="text-decoration: none; padding: 9px 16px; border-radius: 10px; font-size: 13.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; transition: all 0.2s;">
+                <i data-lucide="id-card" style="width: 16px; height: 16px;"></i>
+                <span>Responsáveis (Exceto MS)</span>
+            </a>
         </div>
     </div>
 
@@ -57,6 +78,12 @@
                         Relatório de Gestão de Atrasos
                     {% elif active_tab_nav == 'frequencia' %}
                         Relatório de Frequência vs Matriculados
+                    {% elif active_tab_nav == 'doencas' %}
+                        Relatório Consolidado de Faltas e Atestados por Doença (Vigilância de Contágio)
+                    {% elif active_tab_nav == 'permanencia' %}
+                        Estudo Comparativo de Permanência das Crianças por Órgão (Entrada → Saída)
+                    {% elif active_tab_nav == 'responsaveis_nao_ms' %}
+                        Lista de Responsáveis (Nome e CPF) — Exceto Vínculo com o Ministério da Saúde (MS)
                     {% else %}
                         Relatório de Matrículas e Desligamentos (Mês a Mês)
                     {% endif %}
@@ -82,7 +109,7 @@
                     <span>Exportar PDF (.pdf)</span>
                 </button>
 
-                <a href="?tab={{ active_tab_nav }}&export=csv&date_start={{ date_start }}&date_end={{ date_end }}{% if classroom_filter %}&classroom={{ classroom_filter|urlencode }}{% endif %}&status_aluno={{ status_aluno_filter }}{% if student_id_filter %}&student_id={{ student_id_filter }}{% endif %}{% if justified_filter %}&justified={{ justified_filter }}{% endif %}{% if perfil_atraso_filter %}&perfil_atraso={{ perfil_atraso_filter }}{% endif %}" class="secondary-btn" style="padding: 8px 14px; border-radius: 8px; border: 1px solid #93c5fd; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; background-color: #eff6ff; color: #1d4ed8; text-decoration: none; transition: all 0.2s;">
+                <a href="?tab={{ active_tab_nav }}&export=csv&date_start={{ date_start }}&date_end={{ date_end }}{% if classroom_filter %}&classroom={{ classroom_filter|urlencode }}{% endif %}&status_aluno={{ status_aluno_filter }}{% if student_id_filter %}&student_id={{ student_id_filter }}{% endif %}{% if justified_filter %}&justified={{ justified_filter }}{% endif %}{% if perfil_atraso_filter %}&perfil_atraso={{ perfil_atraso_filter }}{% endif %}{% if orgao_filter_rel %}&orgao_id={{ orgao_filter_rel }}{% endif %}{% if apenas_contagiosas_filter %}&contagiosas={{ apenas_contagiosas_filter }}{% endif %}{% if origem_doenca_filter %}&origem_doenca={{ origem_doenca_filter }}{% endif %}" class="secondary-btn" style="padding: 8px 14px; border-radius: 8px; border: 1px solid #93c5fd; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; background-color: #eff6ff; color: #1d4ed8; text-decoration: none; transition: all 0.2s;">
                     <i data-lucide="file-spreadsheet" style="width: 15px; height: 15px;"></i>
                     <span>Exportar CSV (.csv)</span>
                 </a>
@@ -117,13 +144,50 @@
                         <option value="inativos" {% if status_aluno_filter == 'inativos' %}selected{% endif %}>Apenas Inativos (Desligados)</option>
                     </select>
                 </div>
-                {% if active_tab_nav == 'faltas' or active_tab_nav == 'atrasos' %}
+                {% if active_tab_nav == 'faltas' or active_tab_nav == 'atrasos' or active_tab_nav == 'doencas' %}
                 <div class="filter-group">
                     <label>Criança</label>
                     <select name="student_id" onchange="this.form.submit()">
                         <option value="">Todas as crianças</option>
                         {% for st in all_students %}
                             <option value="{{ st.id }}" {% if student_id_filter == st.id %}selected{% endif %}>{{ st.nome }}{% if not st.ativo %} (Inativo){% endif %}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% endif %}
+                {% if active_tab_nav == 'doencas' %}
+                <div class="filter-group">
+                    <label>Vigilância Contagiosa</label>
+                    <select name="contagiosas" onchange="this.form.submit()">
+                        <option value="all" {% if apenas_contagiosas_filter == 'all' or not apenas_contagiosas_filter %}selected{% endif %}>Todas as Doenças / Motivos</option>
+                        <option value="sim" {% if apenas_contagiosas_filter == 'sim' %}selected{% endif %}>🚨 Apenas Potencialmente Contagiosas</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>Origem dos Registros</label>
+                    <select name="origem_doenca" onchange="this.form.submit()">
+                        <option value="todas" {% if origem_doenca_filter == 'todas' or not origem_doenca_filter %}selected{% endif %}>Todas (Atestados, Faltas e Enfermaria)</option>
+                        <option value="caderno" {% if origem_doenca_filter == 'caderno' %}selected{% endif %}>Apenas Atestados e Faltas</option>
+                        <option value="enfermaria" {% if origem_doenca_filter == 'enfermaria' %}selected{% endif %}>Apenas Enfermaria</option>
+                    </select>
+                </div>
+                {% elif active_tab_nav == 'permanencia' %}
+                <div class="filter-group">
+                    <label>Filtrar Detalhe por Órgão</label>
+                    <select name="orgao_id" onchange="this.form.submit()">
+                        <option value="">Todos os Órgãos</option>
+                        {% for org in orgaos_todos %}
+                            <option value="{{ org.id }}" {% if orgao_filter_rel == org.id %}selected{% endif %}>{{ org.sigla|default:org.nome }} — {{ org.nome }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% elif active_tab_nav == 'responsaveis_nao_ms' %}
+                <div class="filter-group">
+                    <label>Órgão Conveniado (Exceto MS)</label>
+                    <select name="orgao_id" onchange="this.form.submit()">
+                        <option value="">Todos os Órgãos (Exceto MS)</option>
+                        {% for org in orgaos_nao_ms %}
+                            <option value="{{ org.id }}" {% if orgao_filter_rel == org.id %}selected{% endif %}>{{ org.sigla|default:org.nome }} — {{ org.nome }}</option>
                         {% endfor %}
                     </select>
                 </div>
@@ -792,6 +856,443 @@
                                 </a>
                             </td>
                         </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ================================================================= -->
+    <!-- CONTEÚDO DA ABA 5: FALTAS & ATESTADOS CONSOLIDADO POR DOENÇA      -->
+    <!-- ================================================================= -->
+    {% if active_tab_nav == 'doencas' %}
+    <div style="display: flex; flex-direction: column; gap: 20px;">
+
+        {% if doencas_alertas_surto %}
+        <!-- Alerta de Monitoramento Epidemiológico (Possível Surto Contagioso) -->
+        <div style="background: #fef2f2; border: 1.5px solid #fca5a5; border-left: 5px solid #dc2626; border-radius: var(--radius-lg); padding: 16px 20px; display: flex; flex-direction: column; gap: 10px;">
+            <div style="display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 14.5px; color: #991b1b;">
+                <span>🚨 Alerta de Vigilância Epidemiológica — Possível Foco de Doença Contagiosa no Período</span>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px;">
+                {% for al_s in doencas_alertas_surto %}
+                <div style="background: #ffffff; border: 1px solid #fecaca; border-radius: 8px; padding: 10px 14px;">
+                    <div style="font-weight: 800; font-size: 13.5px; color: #b91c1c;">{{ al_s.doenca }}</div>
+                    <div style="font-size: 12px; color: #7f1d1d; margin-top: 3px;">
+                        <strong>{{ al_s.total_criancas }} criança(s)</strong> · {{ al_s.total_ocorrencias }} ocorrência(s) · Último registro: {{ al_s.ultima_data }}
+                    </div>
+                    <div style="font-size: 11.5px; color: #991b1b; margin-top: 4px; font-weight: 600;">
+                        Salas: {{ al_s.salas_cluster|join:", " }}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- 5 Cards de Indicadores -->
+        <div class="metrics-grid" style="grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px;">
+            <div class="metric-card" style="border-left: 4px solid #6366f1;">
+                <div class="metric-header"><span class="metric-title">Total de Registros</span><div class="metric-icon-box" style="background: #e0e7ff; color: #6366f1;"><i data-lucide="clipboard-list"></i></div></div>
+                <div class="metric-value" style="color: #4338ca;">{{ doencas_cards.total_ocorrencias }}</div>
+                <div class="metric-footer" style="color: #4338ca;"><span>Faltas, atestados e saúde no período</span></div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #dc2626; {% if doencas_cards.total_contagiosas > 0 %}background: #fef2f2;{% endif %}">
+                <div class="metric-header"><span class="metric-title" style="color: #991b1b; font-weight: 700;">Potencial Contagioso</span><div class="metric-icon-box" style="background: #fee2e2; color: #dc2626;"><i data-lucide="shield-alert"></i></div></div>
+                <div class="metric-value" style="color: #dc2626;">{{ doencas_cards.total_contagiosas }}</div>
+                <div class="metric-footer" style="color: #991b1b;"><span>Registros de doenças transmissíveis</span></div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #0ea5e9;">
+                <div class="metric-header"><span class="metric-title">Doenças / Motivos Distintos</span><div class="metric-icon-box" style="background: #e0f2fe; color: #0284c7;"><i data-lucide="stethoscope"></i></div></div>
+                <div class="metric-value" style="color: #0369a1;">{{ doencas_cards.doencas_distintas }}</div>
+                <div class="metric-footer" style="color: #0369a1;"><span>Agrupados por CID e diagnóstico</span></div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #f59e0b;">
+                <div class="metric-header"><span class="metric-title">Crianças Impactadas</span><div class="metric-icon-box" style="background: #fffbeb; color: #f59e0b;"><i data-lucide="users"></i></div></div>
+                <div class="metric-value" style="color: #b45309;">{{ doencas_cards.criancas_impactadas }}</div>
+                <div class="metric-footer" style="color: #b45309;"><span>Alunos distintos com ocorrência</span></div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #e11d48; {% if doencas_cards.alertas_surto_count > 0 %}background: #fff1f2;{% endif %}">
+                <div class="metric-header"><span class="metric-title" style="color: #9f1239; font-weight: 700;">Alertas de Monitoramento</span><div class="metric-icon-box" style="background: #ffe4e6; color: #e11d48;"><i data-lucide="alert-triangle"></i></div></div>
+                <div class="metric-value" style="color: #e11d48;">{{ doencas_cards.alertas_surto_count }}</div>
+                <div class="metric-footer" style="color: #9f1239;"><span>{{ doencas_cards.salas_alerta_count }} sala(s) com ≥2 casos contagiosos</span></div>
+            </div>
+        </div>
+
+        <!-- Gráfico Horizontal: Top Doenças / Motivos de Afastamento -->
+        <div class="chart-card" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 22px; box-shadow: var(--shadow-sm);">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+                <div>
+                    <div style="font-size: 15.5px; font-weight: 800; color: var(--text-primary);">🦠 Panorama Consolidado por Doença / Diagnóstico</div>
+                    <div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">Barras em vermelho destacam doenças com potencial de transmissão contagiosa.</div>
+                </div>
+                <div style="display: flex; gap: 10px; font-size: 11.5px; font-weight: 700;">
+                    <span style="display: inline-flex; align-items: center; gap: 5px; color: #b91c1c;"><span style="width: 10px; height: 10px; border-radius: 3px; background: #dc2626;"></span> Potencial Contagioso</span>
+                    <span style="display: inline-flex; align-items: center; gap: 5px; color: #4338ca;"><span style="width: 10px; height: 10px; border-radius: 3px; background: #6366f1;"></span> Demais Motivos / Clínico Geral</span>
+                </div>
+            </div>
+            <div style="height: 310px; position: relative;">
+                <canvas id="chart-doencas-top"></canvas>
+            </div>
+        </div>
+
+        <!-- Tabela 1: Consolidado por Doença -->
+        <div style="background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); overflow: hidden;">
+            <div style="padding: 16px 20px; border-bottom: 1px solid var(--border-color); background-color: var(--bg-body); font-weight: 800; color: var(--text-primary); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                <span>📊 Tabela Consolidada por Doença / CID (Monitoramento de Contágio)</span>
+                <span style="font-size: 12px; color: var(--text-secondary); font-weight: 600;">{{ doencas_consolidado|length }} doença(s) / categoria(s) no período</span>
+            </div>
+            <div style="overflow-x: auto;">
+                <table id="table-doencas-consolidado" style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13px;">
+                    <thead>
+                        <tr style="border-bottom: 1.5px solid var(--border-color); background-color: var(--bg-body); color: var(--text-secondary); font-size: 11.5px; text-transform: uppercase;">
+                            <th style="padding: 11px 14px; cursor: pointer;" onclick="sortTable('table-doencas-consolidado', 0, 'text')">Doença / Diagnóstico <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; text-align: center; cursor: pointer;" onclick="sortTable('table-doencas-consolidado', 1, 'text')">Risco Contagioso <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px;">CID(s)</th>
+                            <th style="padding: 11px 14px; text-align: center; cursor: pointer;" onclick="sortTable('table-doencas-consolidado', 3, 'number')">Ocorrências <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; text-align: center; cursor: pointer;" onclick="sortTable('table-doencas-consolidado', 4, 'number')">Atest. / Faltas / Enf. <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; text-align: center; cursor: pointer;" onclick="sortTable('table-doencas-consolidado', 5, 'number')">Dias Afast. <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; text-align: center; cursor: pointer;" onclick="sortTable('table-doencas-consolidado', 6, 'number')">Crianças <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px;">Salas Afetadas</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in doencas_consolidado %}
+                        <tr style="border-bottom: 1px solid var(--border-color); {% if row.is_alerta_surto %}background: rgba(254, 226, 226, 0.35);{% endif %}">
+                            <td style="padding: 11px 14px; font-weight: 700; color: var(--text-primary);" data-value="{{ row.doenca }}">
+                                {{ row.doenca }}
+                                {% if row.is_alerta_surto %}
+                                    <span style="margin-left: 6px; font-size: 10.5px; font-weight: 800; background: #dc2626; color: #ffffff; padding: 2px 7px; border-radius: 999px;">🚨 MONITORAR SURTO</span>
+                                {% endif %}
+                            </td>
+                            <td style="padding: 11px 14px; text-align: center;" data-value="{% if row.contagiosa %}1{% else %}0{% endif %}">
+                                {% if row.contagiosa %}
+                                    <span style="background: #fef2f2; color: #b91c1c; border: 1px solid #fca5a5; padding: 3px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">⚠️ {{ row.categoria_risco }}</span>
+                                {% else %}
+                                    <span style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; padding: 3px 8px; border-radius: 6px; font-weight: 600; font-size: 11px;">{{ row.categoria_risco }}</span>
+                                {% endif %}
+                            </td>
+                            <td style="padding: 11px 14px; font-family: monospace; font-size: 12px; color: var(--text-secondary);">{{ row.cids_str }}</td>
+                            <td style="padding: 11px 14px; text-align: center; font-weight: 800; color: {% if row.contagiosa %}#b91c1c{% else %}var(--text-primary){% endif %};" data-value="{{ row.ocorrencias }}">{{ row.ocorrencias }}</td>
+                            <td style="padding: 11px 14px; text-align: center; font-size: 12px; color: var(--text-secondary);" data-value="{{ row.ocorrencias }}">
+                                <span title="Atestados">{{ row.atestados_count }}A</span> · <span title="Faltas">{{ row.faltas_count }}F</span> · <span title="Enfermaria">{{ row.enfermaria_count }}E</span>
+                            </td>
+                            <td style="padding: 11px 14px; text-align: center; font-weight: 700;" data-value="{{ row.dias_afastamento }}">{{ row.dias_afastamento }}d</td>
+                            <td style="padding: 11px 14px; text-align: center; font-weight: 800; color: #4338ca;" data-value="{{ row.criancas_unicas }}">{{ row.criancas_unicas }}</td>
+                            <td style="padding: 11px 14px; font-size: 12px; color: var(--text-secondary);">{{ row.salas_afetadas_str }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="8" style="text-align: center; padding: 32px; color: var(--text-secondary);">Nenhum registro de falta, atestado ou atendimento clínico encontrado no período selecionado.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Tabela 2: Relação Detalhada de Ocorrências -->
+        <div style="background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); overflow: hidden;">
+            <div style="padding: 16px 20px; border-bottom: 1px solid var(--border-color); background-color: var(--bg-body); font-weight: 800; color: var(--text-primary); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                <span>📋 Relação Detalhada de Faltas, Atestados e Atendimentos por Doença</span>
+                <span style="font-size: 12px; color: var(--text-secondary); font-weight: 600;">{{ doencas_registros|length }} registro(s)</span>
+            </div>
+            <div style="overflow-x: auto;">
+                <table id="table-doencas-detalhe" style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13px;">
+                    <thead>
+                        <tr style="border-bottom: 1.5px solid var(--border-color); background-color: var(--bg-body); color: var(--text-secondary); font-size: 11.5px; text-transform: uppercase;">
+                            <th style="padding: 11px 14px; cursor: pointer;" onclick="sortTable('table-doencas-detalhe', 0, 'date')">Data / Período <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; cursor: pointer;" onclick="sortTable('table-doencas-detalhe', 1, 'text')">Criança <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; cursor: pointer;" onclick="sortTable('table-doencas-detalhe', 2, 'text')">Sala <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px;">Origem / Tipo</th>
+                            <th style="padding: 11px 14px; cursor: pointer;" onclick="sortTable('table-doencas-detalhe', 4, 'text')">Doença Classificada <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px;">CID</th>
+                            <th style="padding: 11px 14px;">Descrição / Motivo Original</th>
+                            <th style="padding: 11px 14px; text-align: center;">Dias</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for rec in doencas_registros %}
+                        <tr style="border-bottom: 1px solid var(--border-color);">
+                            <td style="padding: 10px 14px; font-weight: 600; white-space: nowrap;" data-value="{{ rec.data_iso }}">{{ rec.periodo_fmt }}</td>
+                            <td style="padding: 10px 14px; font-weight: 700; color: var(--text-primary);">{{ rec.aluno_nome }}</td>
+                            <td style="padding: 10px 14px;">
+                                <span style="background-color: {{ rec.turma_style.bg }}; color: {{ rec.turma_style.color }}; border: 1px solid {{ rec.turma_style.border }}; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">
+                                    {{ rec.turma_style.emoji }} Sala {{ rec.turma_nome }}
+                                </span>
+                            </td>
+                            <td style="padding: 10px 14px; font-size: 12px; font-weight: 700; color: {% if rec.origem_tipo == 'atestado' %}#047857{% elif rec.origem_tipo == 'enfermaria' %}#7c3aed{% else %}#b45309{% endif %};">{{ rec.origem }}</td>
+                            <td style="padding: 10px 14px; font-weight: 700; color: {% if rec.contagiosa %}#b91c1c{% else %}var(--text-primary){% endif %};">
+                                {% if rec.contagiosa %}⚠️ {% endif %}{{ rec.doenca }}
+                            </td>
+                            <td style="padding: 10px 14px; font-family: monospace; font-size: 12px;">{{ rec.cid|default:"-" }}</td>
+                            <td style="padding: 10px 14px; font-size: 12px; color: var(--text-secondary);">{{ rec.motivo_original }}</td>
+                            <td style="padding: 10px 14px; text-align: center; font-weight: 700;">{{ rec.dias }}d</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="8" style="text-align: center; padding: 28px; color: var(--text-secondary);">Nenhum registro detalhado para os filtros aplicados.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ================================================================= -->
+    <!-- CONTEÚDO DA ABA 6: ESTUDO DE PERMANÊNCIA POR ÓRGÃO                -->
+    <!-- ================================================================= -->
+    {% if active_tab_nav == 'permanencia' %}
+    <div style="display: flex; flex-direction: column; gap: 20px;">
+
+        <!-- 4 Cards Comparativos de Permanência -->
+        <div class="metrics-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px;">
+            <div class="metric-card" style="border-left: 4px solid #059669; background: linear-gradient(to bottom right, var(--bg-card), rgba(5,150,105,0.04));">
+                <div class="metric-header"><span class="metric-title" style="color: #065f46; font-weight: 700;">🏆 Maior Permanência Média</span><div class="metric-icon-box" style="background: #d1fae5; color: #059669;"><i data-lucide="award"></i></div></div>
+                <div class="metric-value" style="color: #047857; font-size: 26px;">
+                    {% if permanencia_cards.lider_tempo %}{{ permanencia_cards.lider_tempo.orgao_sigla }} <span style="font-size: 16px;">({{ permanencia_cards.lider_tempo.media_meses }}m)</span>{% else %}-{% endif %}
+                </div>
+                <div class="metric-footer" style="color: #047857;">
+                    <span>{% if permanencia_cards.lider_tempo %}{{ permanencia_cards.lider_tempo.orgao_nome }} · {{ permanencia_cards.lider_tempo.media_dias }} dias médios{% else %}Sem dados{% endif %}</span>
+                </div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #2563eb;">
+                <div class="metric-header"><span class="metric-title" style="color: #1e40af; font-weight: 700;">📈 Maior Taxa de Retenção</span><div class="metric-icon-box" style="background: #dbeafe; color: #2563eb;"><i data-lucide="trending-up"></i></div></div>
+                <div class="metric-value" style="color: #1d4ed8; font-size: 26px;">
+                    {% if permanencia_cards.lider_retencao %}{{ permanencia_cards.lider_retencao.orgao_sigla }} <span style="font-size: 16px;">({{ permanencia_cards.lider_retencao.taxa_retencao }}%)</span>{% else %}-{% endif %}
+                </div>
+                <div class="metric-footer" style="color: #1d4ed8;">
+                    <span>{% if permanencia_cards.lider_retencao %}{{ permanencia_cards.lider_retencao.ativos }} ativa(s) de {{ permanencia_cards.lider_retencao.total_criancas }} criança(s){% else %}Sem dados{% endif %}</span>
+                </div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #7c3aed;">
+                <div class="metric-header"><span class="metric-title">Permanência Média Geral</span><div class="metric-icon-box" style="background: #ede9fe; color: #7c3aed;"><i data-lucide="hourglass"></i></div></div>
+                <div class="metric-value" style="color: #5b21b6; font-size: 26px;">{{ permanencia_cards.media_geral_meses }} <span style="font-size: 15px;">meses</span></div>
+                <div class="metric-footer" style="color: #6d28d9;"><span>Média de {{ permanencia_cards.media_geral_dias }} dias (entrada até último dia)</span></div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #f59e0b;">
+                <div class="metric-header"><span class="metric-title">Crianças no Estudo</span><div class="metric-icon-box" style="background: #fffbeb; color: #f59e0b;"><i data-lucide="users"></i></div></div>
+                <div class="metric-value" style="color: #b45309; font-size: 26px;">{{ permanencia_cards.total_criancas }}</div>
+                <div class="metric-footer" style="color: #b45309;"><span>{{ permanencia_cards.total_ativos }} ativas · {{ permanencia_cards.total_desligados }} desligadas · {{ permanencia_cards.total_orgaos }} órgãos</span></div>
+            </div>
+        </div>
+
+        <!-- Gráfico Comparativo por Órgão -->
+        <div class="chart-card" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 22px; box-shadow: var(--shadow-sm);">
+            <div style="margin-bottom: 14px;">
+                <div style="font-size: 15.5px; font-weight: 800; color: var(--text-primary);">📊 Comparativo de Permanência Média (Meses) e Taxa de Retenção (%) por Órgão</div>
+                <div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">Calculado individualmente para cada criança desde a data de entrada até a data de saída (ou data atual, se ativa).</div>
+            </div>
+            <div style="height: 330px; position: relative;">
+                <canvas id="chart-permanencia-orgao"></canvas>
+            </div>
+        </div>
+
+        <!-- Tabela 1: Ranking Comparativo de Permanência por Órgão -->
+        <div style="background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); overflow: hidden;">
+            <div style="padding: 16px 20px; border-bottom: 1px solid var(--border-color); background-color: var(--bg-body); font-weight: 800; color: var(--text-primary); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <span>🏛️ Ranking Comparativo de Permanência por Órgão</span>
+                <span style="font-size: 12px; color: var(--text-secondary); font-weight: 600;">Ordenado pelo maior tempo médio de permanência</span>
+            </div>
+            <div style="overflow-x: auto;">
+                <table id="table-permanencia-orgaos" style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13px;">
+                    <thead>
+                        <tr style="border-bottom: 1.5px solid var(--border-color); background-color: var(--bg-body); color: var(--text-secondary); font-size: 11.5px; text-transform: uppercase;">
+                            <th style="padding: 11px 14px; text-align: center; cursor: pointer;" onclick="sortTable('table-permanencia-orgaos', 0, 'number')"># <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; cursor: pointer;" onclick="sortTable('table-permanencia-orgaos', 1, 'text')">Órgão <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; text-align: center; cursor: pointer;" onclick="sortTable('table-permanencia-orgaos', 2, 'number')">Total Crianças <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; text-align: center; cursor: pointer;" onclick="sortTable('table-permanencia-orgaos', 3, 'number')">Ativas / Deslig. <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; text-align: center; cursor: pointer;" onclick="sortTable('table-permanencia-orgaos', 4, 'number')">Taxa Retenção (%) <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; text-align: center; cursor: pointer;" onclick="sortTable('table-permanencia-orgaos', 5, 'number')">Média (Meses) <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; text-align: center; cursor: pointer;" onclick="sortTable('table-permanencia-orgaos', 6, 'number')">Média (Dias) <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; text-align: center; cursor: pointer;" onclick="sortTable('table-permanencia-orgaos', 7, 'number')">Mediana (Meses) <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; text-align: center;">Mín. — Máx. (Meses)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for org in permanencia_orgaos %}
+                        <tr style="border-bottom: 1px solid var(--border-color); {% if org.rank == 1 %}background: rgba(16, 185, 129, 0.06);{% endif %}">
+                            <td style="padding: 11px 14px; text-align: center; font-weight: 800; color: {% if org.rank == 1 %}#047857{% else %}var(--text-secondary){% endif %};" data-value="{{ org.rank }}">
+                                {% if org.rank == 1 %}🥇 1º{% elif org.rank == 2 %}🥈 2º{% elif org.rank == 3 %}🥉 3º{% else %}{{ org.rank }}º{% endif %}
+                            </td>
+                            <td style="padding: 11px 14px; font-weight: 700; color: var(--text-primary);" data-value="{{ org.orgao_nome }}">
+                                {{ org.orgao_nome }}
+                                <span style="margin-left: 5px; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 5px; {% if org.is_central %}background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7;{% else %}background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;{% endif %}">{{ org.orgao_sigla }}</span>
+                            </td>
+                            <td style="padding: 11px 14px; text-align: center; font-weight: 800;" data-value="{{ org.total_criancas }}">{{ org.total_criancas }}</td>
+                            <td style="padding: 11px 14px; text-align: center; font-size: 12px;" data-value="{{ org.ativos }}">
+                                <span style="color: #047857; font-weight: 700;">{{ org.ativos }} ativas</span> · <span style="color: #b91c1c; font-weight: 700;">{{ org.desligados }} deslig.</span>
+                            </td>
+                            <td style="padding: 11px 14px; text-align: center;" data-value="{{ org.taxa_retencao }}">
+                                <span style="padding: 3px 9px; border-radius: 999px; font-weight: 800; font-size: 12px; {% if org.taxa_retencao >= 80 %}background: #ecfdf5; color: #047857;{% elif org.taxa_retencao >= 50 %}background: #eff6ff; color: #1d4ed8;{% else %}background: #fffbeb; color: #b45309;{% endif %}">
+                                    {{ org.taxa_retencao }}%
+                                </span>
+                            </td>
+                            <td style="padding: 11px 14px; text-align: center; font-weight: 800; color: #5b21b6; font-size: 14px;" data-value="{{ org.media_meses }}">{{ org.media_meses }} m</td>
+                            <td style="padding: 11px 14px; text-align: center; font-weight: 700; color: var(--text-secondary);" data-value="{{ org.media_dias }}">{{ org.media_dias }} d</td>
+                            <td style="padding: 11px 14px; text-align: center; font-weight: 700;" data-value="{{ org.mediana_meses }}">{{ org.mediana_meses }} m</td>
+                            <td style="padding: 11px 14px; text-align: center; font-size: 12px; color: var(--text-secondary);">{{ org.min_meses }}m — {{ org.max_meses }}m</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="9" style="text-align: center; padding: 32px; color: var(--text-secondary);">Nenhum dado de permanência disponível.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Tabela 2: Detalhamento Individual por Criança -->
+        <div style="background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); overflow: hidden;">
+            <div style="padding: 16px 20px; border-bottom: 1px solid var(--border-color); background-color: var(--bg-body); font-weight: 800; color: var(--text-primary); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <span>👶 Detalhamento Individual de Permanência (Data de Entrada até o Último Dia)</span>
+                <span style="font-size: 12px; color: var(--text-secondary); font-weight: 600;">{{ permanencia_criancas|length }} criança(s) listada(s)</span>
+            </div>
+            <div style="overflow-x: auto;">
+                <table id="table-permanencia-criancas" style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13px;">
+                    <thead>
+                        <tr style="border-bottom: 1.5px solid var(--border-color); background-color: var(--bg-body); color: var(--text-secondary); font-size: 11.5px; text-transform: uppercase;">
+                            <th style="padding: 11px 14px; cursor: pointer;" onclick="sortTable('table-permanencia-criancas', 0, 'text')">Criança <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; cursor: pointer;" onclick="sortTable('table-permanencia-criancas', 1, 'text')">Órgão <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; cursor: pointer;" onclick="sortTable('table-permanencia-criancas', 2, 'text')">Sala <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; text-align: center; cursor: pointer;" onclick="sortTable('table-permanencia-criancas', 3, 'date')">Data Entrada <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; text-align: center; cursor: pointer;" onclick="sortTable('table-permanencia-criancas', 4, 'date')">Último Dia / Saída <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; text-align: center; cursor: pointer;" onclick="sortTable('table-permanencia-criancas', 5, 'number')">Permanência (Dias) <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; text-align: center; cursor: pointer;" onclick="sortTable('table-permanencia-criancas', 6, 'number')">Permanência (Meses) <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; text-align: center;">Situação</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in permanencia_criancas %}
+                        <tr style="border-bottom: 1px solid var(--border-color);">
+                            <td style="padding: 10px 14px; font-weight: 700; color: var(--text-primary);">{{ c.aluno_nome }}</td>
+                            <td style="padding: 10px 14px; font-weight: 700; color: #1e40af;">{{ c.orgao_sigla }} <span style="font-weight: 500; font-size: 11.5px; color: var(--text-secondary);">({{ c.orgao_nome|truncatechars:26 }})</span></td>
+                            <td style="padding: 10px 14px;">
+                                <span style="background-color: {{ c.turma_style.bg }}; color: {{ c.turma_style.color }}; border: 1px solid {{ c.turma_style.border }}; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">
+                                    {{ c.turma_style.emoji }} Sala {{ c.turma_nome }}
+                                </span>
+                            </td>
+                            <td style="padding: 10px 14px; text-align: center; font-weight: 600;" data-value="{{ c.data_entrada_iso }}">{{ c.data_entrada_fmt }}</td>
+                            <td style="padding: 10px 14px; text-align: center; font-size: 12px;" data-value="{{ c.data_saida_iso }}">{{ c.data_saida_fmt }}</td>
+                            <td style="padding: 10px 14px; text-align: center; font-weight: 800; color: var(--text-primary);" data-value="{{ c.dias }}">{{ c.dias }} d</td>
+                            <td style="padding: 10px 14px; text-align: center; font-weight: 800; color: #5b21b6;" data-value="{{ c.meses }}">{{ c.meses }} m</td>
+                            <td style="padding: 10px 14px; text-align: center;">
+                                {% if c.is_ativo %}
+                                    <span style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">Ativo</span>
+                                {% else %}
+                                    <span style="background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">Desligado</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="8" style="text-align: center; padding: 28px; color: var(--text-secondary);">Nenhuma criança encontrada para os filtros selecionados.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ================================================================= -->
+    <!-- CONTEÚDO DA ABA 7: RESPONSÁVEIS (NOME E CPF) — EXCETO MS          -->
+    <!-- ================================================================= -->
+    {% if active_tab_nav == 'responsaveis_nao_ms' %}
+    <div style="display: flex; flex-direction: column; gap: 20px;">
+
+        <!-- 4 Cards de Resumo -->
+        <div class="metrics-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px;">
+            <div class="metric-card" style="border-left: 4px solid #2563eb;">
+                <div class="metric-header"><span class="metric-title">Responsáveis (Exceto MS)</span><div class="metric-icon-box" style="background: #dbeafe; color: #2563eb;"><i data-lucide="users"></i></div></div>
+                <div class="metric-value" style="color: #1d4ed8;">{{ responsaveis_nao_ms_cards.total_responsaveis }}</div>
+                <div class="metric-footer" style="color: #1d4ed8;"><span>Sem vínculo com o Ministério da Saúde</span></div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #059669;">
+                <div class="metric-header"><span class="metric-title">Crianças Vinculadas</span><div class="metric-icon-box" style="background: #d1fae5; color: #059669;"><i data-lucide="baby"></i></div></div>
+                <div class="metric-value" style="color: #047857;">{{ responsaveis_nao_ms_cards.total_criancas }}</div>
+                <div class="metric-footer" style="color: #047857;"><span>De órgãos conveniados externos ao MS</span></div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #7c3aed;">
+                <div class="metric-header"><span class="metric-title">Com CPF Cadastrado</span><div class="metric-icon-box" style="background: #ede9fe; color: #7c3aed;"><i data-lucide="id-card"></i></div></div>
+                <div class="metric-value" style="color: #5b21b6;">{{ responsaveis_nao_ms_cards.com_cpf }}</div>
+                <div class="metric-footer" style="color: #6d28d9;"><span>{{ responsaveis_nao_ms_cards.sem_cpf }} pendente(s) de preenchimento</span></div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #f59e0b;">
+                <div class="metric-header"><span class="metric-title">Órgãos Representados</span><div class="metric-icon-box" style="background: #fffbeb; color: #f59e0b;"><i data-lucide="building-2"></i></div></div>
+                <div class="metric-value" style="color: #b45309;">{{ responsaveis_nao_ms_cards.total_orgaos }}</div>
+                <div class="metric-footer" style="color: #b45309;"><span>Excluindo Órgão Central (MS)</span></div>
+            </div>
+        </div>
+
+        {% if responsaveis_nao_ms_cards.sem_cpf > 0 %}
+        <div style="background: #fffbeb; border: 1px solid #fcd34d; border-left: 4px solid #f59e0b; border-radius: 10px; padding: 12px 16px; font-size: 12.5px; color: #92400e; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <span>💡 <strong>{{ responsaveis_nao_ms_cards.sem_cpf }}</strong> responsável(is) ainda não possuem CPF preenchido. Você pode completar o CPF na ficha da criança em <strong>Crianças / Alunos</strong>.</span>
+            <a href="{% url 'presencas:lista_alunos' %}" style="padding: 5px 12px; border-radius: 7px; background: #ffffff; border: 1px solid #fcd34d; color: #92400e; font-weight: 700; text-decoration: none; font-size: 12px;">Ir para Crianças &rarr;</a>
+        </div>
+        {% endif %}
+
+        <!-- Tabela de Responsáveis (Nome e CPF) — Exceto MS -->
+        <div style="background-color: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); overflow: hidden;">
+            <div style="padding: 16px 20px; border-bottom: 1px solid var(--border-color); background-color: var(--bg-body); font-weight: 800; color: var(--text-primary); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <span>🪪 Lista Oficial de Responsáveis (Nome e CPF) — Exceto Ministério da Saúde</span>
+                <span style="font-size: 12px; color: var(--text-secondary); font-weight: 600;">Exportável em Excel (.xlsx), PDF (.pdf) e CSV (.csv) acima</span>
+            </div>
+            <div style="overflow-x: auto;">
+                <table id="table-responsaveis-nao-ms" style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13px;">
+                    <thead>
+                        <tr style="border-bottom: 1.5px solid var(--border-color); background-color: var(--bg-body); color: var(--text-secondary); font-size: 11.5px; text-transform: uppercase;">
+                            <th style="padding: 11px 14px; cursor: pointer;" onclick="sortTable('table-responsaveis-nao-ms', 0, 'text')">Nome do Responsável <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; cursor: pointer;" onclick="sortTable('table-responsaveis-nao-ms', 1, 'text')">CPF <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px;">Vínculo</th>
+                            <th style="padding: 11px 14px; cursor: pointer;" onclick="sortTable('table-responsaveis-nao-ms', 3, 'text')">Órgão <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; cursor: pointer;" onclick="sortTable('table-responsaveis-nao-ms', 4, 'text')">Criança <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; cursor: pointer;" onclick="sortTable('table-responsaveis-nao-ms', 5, 'text')">Sala <span class="sort-icon" style="opacity: 0.4;">⇅</span></th>
+                            <th style="padding: 11px 14px; text-align: center;">Status</th>
+                            <th style="padding: 11px 14px;">Contato</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in responsaveis_nao_ms_tabela %}
+                        <tr style="border-bottom: 1px solid var(--border-color);">
+                            <td style="padding: 10px 14px; font-weight: 700; color: var(--text-primary);">{{ r.nome_responsavel }}</td>
+                            <td style="padding: 10px 14px; font-family: monospace; font-weight: 700; font-size: 12.5px; color: {% if r.cpf_responsavel %}var(--text-primary){% else %}#b45309{% endif %};">
+                                {{ r.cpf_responsavel|default:"Não informado" }}
+                            </td>
+                            <td style="padding: 10px 14px; font-size: 12px; color: var(--text-secondary);">{{ r.vinculo }}</td>
+                            <td style="padding: 10px 14px;">
+                                <span style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11.5px;">{{ r.orgao_sigla }}</span>
+                                <span style="font-size: 11.5px; color: var(--text-secondary); margin-left: 4px;">{{ r.orgao_nome|truncatechars:24 }}</span>
+                            </td>
+                            <td style="padding: 10px 14px; font-weight: 700; color: var(--text-primary);">{{ r.aluno_nome }}</td>
+                            <td style="padding: 10px 14px;">
+                                <span style="background-color: {{ r.turma_style.bg }}; color: {{ r.turma_style.color }}; border: 1px solid {{ r.turma_style.border }}; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">
+                                    {{ r.turma_style.emoji }} Sala {{ r.turma_nome }}
+                                </span>
+                            </td>
+                            <td style="padding: 10px 14px; text-align: center;">
+                                {% if r.is_aluno_ativo %}
+                                    <span style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">Ativo</span>
+                                {% else %}
+                                    <span style="background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">Inativo</span>
+                                {% endif %}
+                            </td>
+                            <td style="padding: 10px 14px; font-size: 12px; color: var(--text-secondary);">
+                                {% if r.telefone %}<div>{{ r.telefone }}</div>{% endif %}
+                                {% if r.email %}<div style="font-size: 11px; color: var(--text-light);">{{ r.email }}</div>{% endif %}
+                                {% if not r.telefone and not r.email %}-{% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="8" style="text-align: center; padding: 32px; color: var(--text-secondary);">Nenhum responsável sem vínculo com o Ministério da Saúde encontrado para os filtros aplicados.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -1471,6 +1972,90 @@
                 }
             });
         }
+
+        // 3. Gráfico Horizontal de Doenças / Atestados (Vigilância de Contágio)
+        const ctxDoencas = document.getElementById('chart-doencas-top');
+        if (ctxDoencas) {
+            const rawDoencas = JSON.parse('{{ doencas_chart_json|default:"{}"|escapejs }}' || '{}');
+            new Chart(ctxDoencas, {
+                type: 'bar',
+                data: {
+                    labels: rawDoencas.labels || [],
+                    datasets: [
+                        {
+                            label: 'Ocorrências no Período',
+                            data: rawDoencas.ocorrencias || [],
+                            backgroundColor: rawDoencas.colors || '#6366f1',
+                            borderRadius: 6
+                        },
+                        {
+                            label: 'Crianças Únicas',
+                            data: rawDoencas.criancas || [],
+                            backgroundColor: 'rgba(14, 165, 233, 0.75)',
+                            borderRadius: 6
+                        }
+                    ]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'top', labels: { color: fontColor, font: { weight: 600, size: 12 } } }
+                    },
+                    scales: {
+                        x: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: fontColor, precision: 0 } },
+                        y: { grid: { display: false }, ticks: { color: fontColor, font: { weight: 600, size: 11 } } }
+                    }
+                }
+            });
+        }
+
+        // 4. Gráfico Comparativo de Permanência por Órgão
+        const ctxPerm = document.getElementById('chart-permanencia-orgao');
+        if (ctxPerm) {
+            const rawPerm = JSON.parse('{{ permanencia_chart_json|default:"{}"|escapejs }}' || '{}');
+            new Chart(ctxPerm, {
+                type: 'bar',
+                data: {
+                    labels: rawPerm.labels || [],
+                    datasets: [
+                        {
+                            label: 'Permanência Média (Meses)',
+                            data: rawPerm.media_meses || [],
+                            backgroundColor: 'rgba(124, 58, 237, 0.85)',
+                            borderColor: '#7c3aed',
+                            borderWidth: 1,
+                            borderRadius: 6,
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: 'Taxa de Retenção Ativa (%)',
+                            data: rawPerm.taxa_retencao || [],
+                            type: 'line',
+                            borderColor: '#059669',
+                            backgroundColor: '#059669',
+                            borderWidth: 2.5,
+                            pointRadius: 4,
+                            tension: 0.2,
+                            yAxisID: 'y1'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'top', labels: { color: fontColor, font: { weight: 600, size: 12 } } }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { color: fontColor, font: { weight: 600 } } },
+                        y: { beginAtZero: true, position: 'left', grid: { color: gridColor }, ticks: { color: fontColor }, title: { display: true, text: 'Meses (Média)', color: fontColor } },
+                        y1: { beginAtZero: true, max: 100, position: 'right', grid: { drawOnChartArea: false }, ticks: { color: '#059669', callback: v => v + '%' }, title: { display: true, text: 'Retenção Ativa (%)', color: '#059669' } }
+                    }
+                }
+            });
+        }
     });
 
     function openAddHistoricalModal() {
@@ -1698,6 +2283,103 @@
 <script id="json-report-date-end" type="application/json">"{{ date_end }}"</script>
 <script id="json-report-classroom" type="application/json">"{{ classroom_filter }}"</script>
 <script id="json-report-status-aluno" type="application/json">"{{ status_aluno_filter }}"</script>
+
+<script id="json-report-doencas-consolidado" type="application/json">
+[
+    {% for row in doencas_consolidado %}
+    {
+        "doenca": "{{ row.doenca|escapejs }}",
+        "contagiosa": {{ row.contagiosa|yesno:"true,false" }},
+        "categoria_risco": "{{ row.categoria_risco|escapejs }}",
+        "cids": "{{ row.cids_str|escapejs }}",
+        "ocorrencias": {{ row.ocorrencias|default:0 }},
+        "atestados": {{ row.atestados_count|default:0 }},
+        "faltas": {{ row.faltas_count|default:0 }},
+        "enfermaria": {{ row.enfermaria_count|default:0 }},
+        "dias_afastamento": {{ row.dias_afastamento|default:0 }},
+        "criancas_unicas": {{ row.criancas_unicas|default:0 }},
+        "salas_afetadas": "{{ row.salas_afetadas_str|escapejs }}",
+        "is_alerta_surto": {{ row.is_alerta_surto|yesno:"true,false" }}
+    }{% if not forloop.last %},{% endif %}
+    {% endfor %}
+]
+</script>
+
+<script id="json-report-doencas-registros" type="application/json">
+[
+    {% for rec in doencas_registros %}
+    {
+        "periodo": "{{ rec.periodo_fmt|escapejs }}",
+        "aluno_nome": "{{ rec.aluno_nome|escapejs }}",
+        "sala": "Sala {{ rec.turma_nome|escapejs }}",
+        "origem": "{{ rec.origem|escapejs }}",
+        "doenca": "{{ rec.doenca|escapejs }}",
+        "contagiosa": {{ rec.contagiosa|yesno:"true,false" }},
+        "cid": "{{ rec.cid|escapejs }}",
+        "motivo": "{{ rec.motivo_original|escapejs }}",
+        "dias": {{ rec.dias|default:1 }}
+    }{% if not forloop.last %},{% endif %}
+    {% endfor %}
+]
+</script>
+
+<script id="json-report-permanencia-orgaos" type="application/json">
+[
+    {% for org in permanencia_orgaos %}
+    {
+        "rank": {{ org.rank|default:0 }},
+        "orgao_nome": "{{ org.orgao_nome|escapejs }}",
+        "orgao_sigla": "{{ org.orgao_sigla|escapejs }}",
+        "total_criancas": {{ org.total_criancas|default:0 }},
+        "ativos": {{ org.ativos|default:0 }},
+        "desligados": {{ org.desligados|default:0 }},
+        "taxa_retencao": {{ org.taxa_retencao|stringformat:"s"|default:"0" }},
+        "media_meses": {{ org.media_meses|stringformat:"s"|default:"0" }},
+        "media_dias": {{ org.media_dias|stringformat:"s"|default:"0" }},
+        "mediana_meses": {{ org.mediana_meses|stringformat:"s"|default:"0" }},
+        "min_meses": {{ org.min_meses|stringformat:"s"|default:"0" }},
+        "max_meses": {{ org.max_meses|stringformat:"s"|default:"0" }}
+    }{% if not forloop.last %},{% endif %}
+    {% endfor %}
+]
+</script>
+
+<script id="json-report-permanencia-criancas" type="application/json">
+[
+    {% for c in permanencia_criancas %}
+    {
+        "aluno_nome": "{{ c.aluno_nome|escapejs }}",
+        "orgao_sigla": "{{ c.orgao_sigla|escapejs }}",
+        "orgao_nome": "{{ c.orgao_nome|escapejs }}",
+        "sala": "Sala {{ c.turma_nome|escapejs }}",
+        "data_entrada": "{{ c.data_entrada_fmt|escapejs }}",
+        "data_saida": "{{ c.data_saida_fmt|escapejs }}",
+        "dias": {{ c.dias|default:0 }},
+        "meses": {{ c.meses|stringformat:"s"|default:"0" }},
+        "situacao": "{{ c.situacao|escapejs }}"
+    }{% if not forloop.last %},{% endif %}
+    {% endfor %}
+]
+</script>
+
+<script id="json-report-responsaveis-nao-ms" type="application/json">
+[
+    {% for r in responsaveis_nao_ms_tabela %}
+    {
+        "nome_responsavel": "{{ r.nome_responsavel|escapejs }}",
+        "cpf_responsavel": "{{ r.cpf_responsavel|escapejs }}",
+        "vinculo": "{{ r.vinculo|escapejs }}",
+        "orgao_sigla": "{{ r.orgao_sigla|escapejs }}",
+        "orgao_nome": "{{ r.orgao_nome|escapejs }}",
+        "aluno_nome": "{{ r.aluno_nome|escapejs }}",
+        "sala": "Sala {{ r.turma_nome|escapejs }}",
+        "status": "{{ r.aluno_status_display|escapejs }}",
+        "telefone": "{{ r.telefone|escapejs }}",
+        "email": "{{ r.email|escapejs }}"
+    }{% if not forloop.last %},{% endif %}
+    {% endfor %}
+]
+</script>
 
 <script>
     // =========================================================================
@@ -1937,6 +2619,115 @@
             ws['!cols'] = [{wch: 18}, {wch: 20}, {wch: 22}, {wch: 26}, {wch: 26}, {wch: 22}];
             XLSX.utils.book_append_sheet(wb, ws, "Matrículas e Desligamentos");
             XLSX.writeFile(wb, `Relatorio_Matriculas_SEAMI_${filterStart}_a_${filterEnd}.xlsx`);
+
+        } else if (activeTab === 'doencas') {
+            const cons = JSON.parse(document.getElementById('json-report-doencas-consolidado')?.textContent || '[]');
+            const regs = JSON.parse(document.getElementById('json-report-doencas-registros')?.textContent || '[]');
+            if (cons.length === 0 && regs.length === 0) {
+                alert('Não há registros de doenças/atestados no período selecionado para exportar.');
+                return;
+            }
+            const rowsCons = cons.map(r => ({
+                "Doença / Diagnóstico": r.doenca,
+                "Potencial Contagioso": r.contagiosa ? "Sim" : "Não",
+                "Categoria de Risco": r.categoria_risco,
+                "CID(s)": r.cids,
+                "Total Ocorrências": r.ocorrencias,
+                "Atestados": r.atestados,
+                "Faltas": r.faltas,
+                "Enfermaria": r.enfermaria,
+                "Dias de Afastamento": r.dias_afastamento,
+                "Crianças Únicas": r.criancas_unicas,
+                "Salas Afetadas": r.salas_afetadas,
+                "Alerta de Surto": r.is_alerta_surto ? "MONITORAR" : "Não"
+            }));
+            const wsCons = XLSX.utils.json_to_sheet(rowsCons);
+            wsCons['!cols'] = [{wch: 36}, {wch: 20}, {wch: 24}, {wch: 16}, {wch: 16}, {wch: 12}, {wch: 12}, {wch: 12}, {wch: 18}, {wch: 16}, {wch: 28}, {wch: 16}];
+            XLSX.utils.book_append_sheet(wb, wsCons, "Consolidado por Doença");
+
+            if (regs.length > 0) {
+                const rowsDet = regs.map(r => ({
+                    "Data / Período": r.periodo,
+                    "Criança": r.aluno_nome,
+                    "Sala": r.sala,
+                    "Origem": r.origem,
+                    "Doença Classificada": r.doenca,
+                    "Contagiosa": r.contagiosa ? "Sim" : "Não",
+                    "CID": r.cid || "-",
+                    "Motivo / Descrição": r.motivo,
+                    "Dias": r.dias
+                }));
+                const wsDet = XLSX.utils.json_to_sheet(rowsDet);
+                wsDet['!cols'] = [{wch: 22}, {wch: 30}, {wch: 16}, {wch: 22}, {wch: 34}, {wch: 12}, {wch: 12}, {wch: 36}, {wch: 8}];
+                XLSX.utils.book_append_sheet(wb, wsDet, "Registros Detalhados");
+            }
+            XLSX.writeFile(wb, `Relatorio_Doencas_Atestados_SEAMI_${filterStart}_a_${filterEnd}.xlsx`);
+
+        } else if (activeTab === 'permanencia') {
+            const orgaos = JSON.parse(document.getElementById('json-report-permanencia-orgaos')?.textContent || '[]');
+            const criancas = JSON.parse(document.getElementById('json-report-permanencia-criancas')?.textContent || '[]');
+            if (orgaos.length === 0) {
+                alert('Não há dados de permanência por órgão para exportar.');
+                return;
+            }
+            const rowsOrg = orgaos.map(o => ({
+                "Ranking": `${o.rank}º`,
+                "Órgão": o.orgao_nome,
+                "Sigla": o.orgao_sigla,
+                "Total Crianças": o.total_criancas,
+                "Ativas": o.ativos,
+                "Desligadas": o.desligados,
+                "Taxa Retenção Ativa (%)": `${o.taxa_retencao}%`,
+                "Média Permanência (Meses)": o.media_meses,
+                "Média Permanência (Dias)": o.media_dias,
+                "Mediana (Meses)": o.mediana_meses,
+                "Mínima (Meses)": o.min_meses,
+                "Máxima (Meses)": o.max_meses
+            }));
+            const wsOrg = XLSX.utils.json_to_sheet(rowsOrg);
+            wsOrg['!cols'] = [{wch: 10}, {wch: 36}, {wch: 14}, {wch: 15}, {wch: 10}, {wch: 12}, {wch: 22}, {wch: 24}, {wch: 22}, {wch: 16}, {wch: 15}, {wch: 15}];
+            XLSX.utils.book_append_sheet(wb, wsOrg, "Permanência por Órgão");
+
+            if (criancas.length > 0) {
+                const rowsCri = criancas.map(c => ({
+                    "Criança": c.aluno_nome,
+                    "Órgão (Sigla)": c.orgao_sigla,
+                    "Órgão (Nome)": c.orgao_nome,
+                    "Sala": c.sala,
+                    "Data Entrada": c.data_entrada,
+                    "Último Dia / Saída": c.data_saida,
+                    "Permanência (Dias)": c.dias,
+                    "Permanência (Meses)": c.meses,
+                    "Situação": c.situacao
+                }));
+                const wsCri = XLSX.utils.json_to_sheet(rowsCri);
+                wsCri['!cols'] = [{wch: 32}, {wch: 14}, {wch: 34}, {wch: 16}, {wch: 14}, {wch: 22}, {wch: 18}, {wch: 18}, {wch: 14}];
+                XLSX.utils.book_append_sheet(wb, wsCri, "Detalhamento por Criança");
+            }
+            XLSX.writeFile(wb, `Estudo_Permanencia_Por_Orgao_SEAMI_${todayStr}.xlsx`);
+
+        } else if (activeTab === 'responsaveis_nao_ms') {
+            const data = JSON.parse(document.getElementById('json-report-responsaveis-nao-ms')?.textContent || '[]');
+            if (data.length === 0) {
+                alert('Não há responsáveis (exceto Ministério da Saúde) para exportar com os filtros atuais.');
+                return;
+            }
+            const rows = data.map(r => ({
+                "Nome do Responsável": r.nome_responsavel,
+                "CPF": r.cpf_responsavel || "Não informado",
+                "Vínculo": r.vinculo,
+                "Sigla Órgão": r.orgao_sigla,
+                "Órgão": r.orgao_nome,
+                "Criança": r.aluno_nome,
+                "Sala / Turma": r.sala,
+                "Status Matrícula": r.status,
+                "Telefone": r.telefone || "",
+                "E-mail": r.email || ""
+            }));
+            const ws = XLSX.utils.json_to_sheet(rows);
+            ws['!cols'] = [{wch: 34}, {wch: 18}, {wch: 16}, {wch: 14}, {wch: 34}, {wch: 32}, {wch: 16}, {wch: 16}, {wch: 18}, {wch: 28}];
+            XLSX.utils.book_append_sheet(wb, ws, "Responsáveis (Exceto MS)");
+            XLSX.writeFile(wb, `Responsaveis_CPF_Exceto_MS_SEAMI_${todayStr}.xlsx`);
         }
     } catch (err) {
         console.error("Erro ao exportar relatório Excel:", err);
@@ -2379,6 +3170,183 @@
                 theme: 'grid',
                 headStyles: { fillColor: [217, 119, 6], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8.5 },
                 bodyStyles: { fontSize: 8, textColor: [30, 41, 59] },
+                alternateRowStyles: { fillColor: [248, 250, 252] },
+                margin: { left: 14, right: 14 }
+            });
+
+        } else if (activeTab === 'doencas') {
+            const cons = JSON.parse(document.getElementById('json-report-doencas-consolidado')?.textContent || '[]');
+            const regs = JSON.parse(document.getElementById('json-report-doencas-registros')?.textContent || '[]');
+            if (cons.length === 0 && regs.length === 0) {
+                alert('Não há registros de doenças/atestados no período filtrado para exportar.');
+                return;
+            }
+
+            drawInstitutionalHeader("Relatório Consolidado de Faltas e Atestados por Doença (Vigilância de Contágio)", "", [185, 28, 28]);
+
+            const top10 = cons.slice(0, 10);
+            const chartImg = createChartImageForPDF({
+                type: 'bar',
+                data: {
+                    labels: top10.map(x => x.doenca.slice(0, 28)),
+                    datasets: [{
+                        label: 'Ocorrências no Período',
+                        data: top10.map(x => x.ocorrencias),
+                        backgroundColor: top10.map(x => x.contagiosa ? 'rgba(220,38,38,0.88)' : 'rgba(99,102,241,0.85)'),
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    plugins: {
+                        legend: { display: false },
+                        title: { display: true, text: 'Top Doenças / Motivos de Afastamento (Vermelho = Potencial Contagioso)', font: { weight: 'bold', size: 11 }, color: '#1e293b' }
+                    },
+                    scales: { x: { beginAtZero: true, ticks: { precision: 0 } }, y: { grid: { display: false } } }
+                }
+            }, 920, 260);
+
+            let curY = 36;
+            if (chartImg) {
+                doc.addImage(chartImg, 'PNG', 14, curY, 269, 52);
+                curY += 56;
+            }
+
+            doc.autoTable({
+                startY: curY,
+                head: [['Doença / Diagnóstico', 'Contagiosa', 'Risco', 'CID(s)', 'Ocorr.', 'Dias', 'Crianças', 'Salas Afetadas', 'Surto']],
+                body: cons.map(r => [
+                    r.doenca,
+                    r.contagiosa ? 'SIM' : 'Não',
+                    r.categoria_risco,
+                    r.cids || '-',
+                    String(r.ocorrencias),
+                    `${r.dias_afastamento}d`,
+                    String(r.criancas_unicas),
+                    r.salas_afetadas || '-',
+                    r.is_alerta_surto ? 'ALERTA' : '-'
+                ]),
+                theme: 'grid',
+                headStyles: { fillColor: [185, 28, 28], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
+                bodyStyles: { fontSize: 7.5, textColor: [30, 41, 59] },
+                alternateRowStyles: { fillColor: [248, 250, 252] },
+                margin: { left: 14, right: 14 },
+                didParseCell: function(d) {
+                    if (d.section === 'body' && (d.cell.raw === 'SIM' || d.cell.raw === 'ALERTA')) {
+                        d.cell.styles.textColor = [185, 28, 28];
+                        d.cell.styles.fontStyle = 'bold';
+                    }
+                }
+            });
+
+            if (regs.length > 0) {
+                doc.addPage();
+                drawInstitutionalHeader("Relação Detalhada de Faltas, Atestados e Atendimentos por Doença", "", [185, 28, 28]);
+                doc.autoTable({
+                    startY: 36,
+                    head: [['Período', 'Criança', 'Sala', 'Origem', 'Doença Classificada', 'CID', 'Motivo Original', 'Dias']],
+                    body: regs.map(r => [r.periodo, r.aluno_nome, r.sala, r.origem, r.doenca, r.cid || '-', r.motivo, `${r.dias}d`]),
+                    theme: 'grid',
+                    headStyles: { fillColor: [185, 28, 28], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
+                    bodyStyles: { fontSize: 7.5, textColor: [30, 41, 59] },
+                    alternateRowStyles: { fillColor: [248, 250, 252] },
+                    margin: { left: 14, right: 14 }
+                });
+            }
+
+        } else if (activeTab === 'permanencia') {
+            const orgaos = JSON.parse(document.getElementById('json-report-permanencia-orgaos')?.textContent || '[]');
+            const criancas = JSON.parse(document.getElementById('json-report-permanencia-criancas')?.textContent || '[]');
+            if (orgaos.length === 0) {
+                alert('Não há dados de permanência por órgão para exportar.');
+                return;
+            }
+
+            drawInstitutionalHeader("Estudo Comparativo de Permanência das Crianças por Órgão (Entrada → Saída)", "", [91, 33, 182]);
+
+            const chartImg = createChartImageForPDF({
+                type: 'bar',
+                data: {
+                    labels: orgaos.map(o => o.orgao_sigla.slice(0, 18)),
+                    datasets: [{
+                        label: 'Permanência Média (Meses)',
+                        data: orgaos.map(o => Number(o.media_meses) || 0),
+                        backgroundColor: 'rgba(124, 58, 237, 0.88)',
+                        borderColor: '#7c3aed',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    plugins: {
+                        legend: { position: 'top' },
+                        title: { display: true, text: 'Tempo Médio de Permanência (Meses) por Órgão', font: { weight: 'bold', size: 12 }, color: '#1e293b' }
+                    },
+                    scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grace: '14%' } }
+                }
+            }, 920, 260);
+
+            let curY = 36;
+            if (chartImg) {
+                doc.addImage(chartImg, 'PNG', 14, curY, 269, 52);
+                curY += 56;
+            }
+
+            doc.autoTable({
+                startY: curY,
+                head: [['#', 'Órgão', 'Sigla', 'Total', 'Ativas', 'Deslig.', 'Retenção (%)', 'Média (Meses)', 'Média (Dias)', 'Mediana (m)', 'Mín-Máx (m)']],
+                body: orgaos.map(o => [
+                    `${o.rank}º`, o.orgao_nome, o.orgao_sigla, String(o.total_criancas), String(o.ativos),
+                    String(o.desligados), `${o.taxa_retencao}%`, `${o.media_meses} m`, `${o.media_dias} d`,
+                    `${o.mediana_meses} m`, `${o.min_meses} - ${o.max_meses}`
+                ]),
+                theme: 'grid',
+                headStyles: { fillColor: [91, 33, 182], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
+                bodyStyles: { fontSize: 7.5, textColor: [30, 41, 59] },
+                alternateRowStyles: { fillColor: [248, 250, 252] },
+                margin: { left: 14, right: 14 }
+            });
+
+            if (criancas.length > 0) {
+                doc.addPage();
+                drawInstitutionalHeader("Detalhamento Individual de Permanência por Criança", "", [91, 33, 182]);
+                doc.autoTable({
+                    startY: 36,
+                    head: [['Criança', 'Órgão', 'Sala', 'Entrada', 'Último Dia / Saída', 'Dias', 'Meses', 'Situação']],
+                    body: criancas.map(c => [c.aluno_nome, `${c.orgao_sigla} - ${c.orgao_nome}`, c.sala, c.data_entrada, c.data_saida, `${c.dias} d`, `${c.meses} m`, c.situacao]),
+                    theme: 'grid',
+                    headStyles: { fillColor: [91, 33, 182], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
+                    bodyStyles: { fontSize: 7.5, textColor: [30, 41, 59] },
+                    alternateRowStyles: { fillColor: [248, 250, 252] },
+                    margin: { left: 14, right: 14 }
+                });
+            }
+
+        } else if (activeTab === 'responsaveis_nao_ms') {
+            const data = JSON.parse(document.getElementById('json-report-responsaveis-nao-ms')?.textContent || '[]');
+            if (data.length === 0) {
+                alert('Não há responsáveis (exceto Ministério da Saúde) para exportar.');
+                return;
+            }
+
+            drawInstitutionalHeader("Relatório Oficial de Responsáveis (Nome e CPF) — Exceto Ministério da Saúde (MS)", "", [30, 64, 175]);
+
+            doc.autoTable({
+                startY: 36,
+                head: [['Nome do Responsável', 'CPF', 'Vínculo', 'Órgão', 'Criança', 'Sala', 'Status', 'Telefone', 'E-mail']],
+                body: data.map(r => [
+                    r.nome_responsavel,
+                    r.cpf_responsavel || 'Não informado',
+                    r.vinculo,
+                    `${r.orgao_sigla} - ${r.orgao_nome}`,
+                    r.aluno_nome,
+                    r.sala,
+                    r.status,
+                    r.telefone || '-',
+                    r.email || '-'
+                ]),
+                theme: 'grid',
+                headStyles: { fillColor: [30, 64, 175], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
+                bodyStyles: { fontSize: 7.5, textColor: [30, 41, 59] },
                 alternateRowStyles: { fillColor: [248, 250, 252] },
                 margin: { left: 14, right: 14 }
             });

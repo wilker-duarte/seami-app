@@ -250,6 +250,7 @@ class Aluno(models.Model):
     restricoes_alimentares = models.TextField(blank=True, default='', verbose_name='Restrições Alimentares')
     comorbidades = models.TextField(blank=True, default='', verbose_name='Comorbidades / Condições de Saúde')
     nome_responsavel = models.CharField(max_length=150, blank=True, verbose_name='Nome do Responsável')
+    cpf_responsavel = models.CharField(max_length=20, blank=True, default='', verbose_name='CPF do Responsável')
     telefone_responsavel = models.CharField(max_length=20, blank=True, verbose_name='Telefone do Responsável')
     email_responsavel = models.EmailField(blank=True, verbose_name='E-mail do Responsável')
     orgao_responsavel = models.ForeignKey(
@@ -261,6 +262,7 @@ class Aluno(models.Model):
         verbose_name='Órgão do Responsável Principal'
     )
     nome_responsavel_2 = models.CharField(max_length=150, blank=True, verbose_name='Nome do 2º Responsável')
+    cpf_responsavel_2 = models.CharField(max_length=20, blank=True, default='', verbose_name='CPF do 2º Responsável')
     telefone_responsavel_2 = models.CharField(max_length=20, blank=True, verbose_name='Telefone do 2º Responsável')
     email_responsavel_2 = models.EmailField(blank=True, verbose_name='E-mail do 2º Responsável')
     orgao_responsavel_2 = models.ForeignKey(
@@ -1902,6 +1904,12 @@ class FaturaContrato(models.Model):
     numero_fatura = models.CharField(
         max_length=100,
         verbose_name='Nº da Fatura / Nota Fiscal'
+    )
+    numero_processo = models.CharField(
+        max_length=120,
+        blank=True,
+        default='',
+        verbose_name='Nº do Processo (Pagamento)'
     )
     numero_empenho = models.CharField(
         max_length=120,
