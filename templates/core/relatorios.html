@@ -166,8 +166,8 @@
                 <div class="filter-group">
                     <label>Origem dos Registros</label>
                     <select name="origem_doenca" onchange="this.form.submit()">
-                        <option value="todas" {% if origem_doenca_filter == 'todas' or not origem_doenca_filter %}selected{% endif %}>Todas (Atestados, Faltas e Enfermaria)</option>
-                        <option value="caderno" {% if origem_doenca_filter == 'caderno' %}selected{% endif %}>Apenas Atestados e Faltas</option>
+                        <option value="todas" {% if origem_doenca_filter == 'todas' or not origem_doenca_filter %}selected{% endif %}>Todas (Atestados/Faltas de Saúde e Enfermaria)</option>
+                        <option value="caderno" {% if origem_doenca_filter == 'caderno' %}selected{% endif %}>Apenas Atestados e Faltas (Saúde)</option>
                         <option value="enfermaria" {% if origem_doenca_filter == 'enfermaria' %}selected{% endif %}>Apenas Enfermaria</option>
                     </select>
                 </div>
@@ -183,9 +183,10 @@
                 </div>
                 {% elif active_tab_nav == 'responsaveis_nao_ms' %}
                 <div class="filter-group">
-                    <label>Órgão Conveniado (Exceto MS)</label>
+                    <label>Órgão do Responsável (Exceto MS)</label>
                     <select name="orgao_id" onchange="this.form.submit()">
                         <option value="">Todos os Órgãos (Exceto MS)</option>
+                        <option value="sem_orgao" {% if orgao_filter_rel == 'sem_orgao' %}selected{% endif %}>Sem Órgão Vinculado (S/O)</option>
                         {% for org in orgaos_nao_ms %}
                             <option value="{{ org.id }}" {% if orgao_filter_rel == org.id %}selected{% endif %}>{{ org.sigla|default:org.nome }} — {{ org.nome }}</option>
                         {% endfor %}
@@ -897,7 +898,7 @@
             <div class="metric-card" style="border-left: 4px solid #6366f1;">
                 <div class="metric-header"><span class="metric-title">Total de Registros</span><div class="metric-icon-box" style="background: #e0e7ff; color: #6366f1;"><i data-lucide="clipboard-list"></i></div></div>
                 <div class="metric-value" style="color: #4338ca;">{{ doencas_cards.total_ocorrencias }}</div>
-                <div class="metric-footer" style="color: #4338ca;"><span>Faltas, atestados e saúde no período</span></div>
+                <div class="metric-footer" style="color: #4338ca;"><span>Apenas casos marcados como Saúde + Enfermaria</span></div>
             </div>
 
             <div class="metric-card" style="border-left: 4px solid #dc2626; {% if doencas_cards.total_contagiosas > 0 %}background: #fef2f2;{% endif %}">
@@ -988,7 +989,7 @@
                             <td style="padding: 11px 14px; font-size: 12px; color: var(--text-secondary);">{{ row.salas_afetadas_str }}</td>
                         </tr>
                         {% empty %}
-                        <tr><td colspan="8" style="text-align: center; padding: 32px; color: var(--text-secondary);">Nenhum registro de falta, atestado ou atendimento clínico encontrado no período selecionado.</td></tr>
+                        <tr><td colspan="8" style="text-align: center; padding: 32px; color: var(--text-secondary);">Nenhum registro de falta/atestado marcado como <strong>Saúde</strong> ou atendimento clínico encontrado no período selecionado.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -1217,7 +1218,7 @@
             <div class="metric-card" style="border-left: 4px solid #059669;">
                 <div class="metric-header"><span class="metric-title">Crianças Vinculadas</span><div class="metric-icon-box" style="background: #d1fae5; color: #059669;"><i data-lucide="baby"></i></div></div>
                 <div class="metric-value" style="color: #047857;">{{ responsaveis_nao_ms_cards.total_criancas }}</div>
-                <div class="metric-footer" style="color: #047857;"><span>De órgãos conveniados externos ao MS</span></div>
+                <div class="metric-footer" style="color: #047857;"><span>Com 1º ou 2º responsável fora do MS</span></div>
             </div>
 
             <div class="metric-card" style="border-left: 4px solid #7c3aed;">
@@ -1272,7 +1273,12 @@
                                 <span style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11.5px;">{{ r.orgao_sigla }}</span>
                                 <span style="font-size: 11.5px; color: var(--text-secondary); margin-left: 4px;">{{ r.orgao_nome|truncatechars:24 }}</span>
                             </td>
-                            <td style="padding: 10px 14px; font-weight: 700; color: var(--text-primary);">{{ r.aluno_nome }}</td>
+                            <td style="padding: 10px 14px; font-weight: 700; color: var(--text-primary);">
+                                <div>{{ r.aluno_nome }}</div>
+                                {% if r.orgao_crianca and r.orgao_crianca != r.orgao_sigla %}
+                                <div style="font-size: 10.5px; color: var(--text-secondary); font-weight: 600;">Convênio criança: {{ r.orgao_crianca }}</div>
+                                {% endif %}
+                            </td>
                             <td style="padding: 10px 14px;">
                                 <span style="background-color: {{ r.turma_style.bg }}; color: {{ r.turma_style.color }}; border: 1px solid {{ r.turma_style.border }}; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">
                                     {{ r.turma_style.emoji }} Sala {{ r.turma_nome }}

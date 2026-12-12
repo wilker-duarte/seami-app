@@ -39,6 +39,7 @@ Documenta afastamentos de saúde prescritos por profissionais médicos.
 * **Campos Obrigatórios**:
   * **Data de Início**: Primeiro dia de afastamento.
   * **Data de Término (`data_fim`)**: Último dia de repouso prescrito.
+  * **Caso de Saúde (`motivo_saude`)**: Checkbox marcado por padrão em atestados (pode ser desmarcado caso o documento não seja referente a saúde), determinando se o registro entra no relatório de Doenças/Contágio.
   * **CID (Classificação Internacional de Doenças)**: Código diagnóstico (opcional ou obrigatório conforme protocolo).
   * **Motivo / Diagnóstico Clínico**: Ex: *Gastroenterite*, *Varicela*, *Resfriado com febre*.
   * **Upload de Documento / Anexo**: Foto ou PDF do atestado médico assinado.
@@ -52,6 +53,7 @@ Documenta afastamentos de saúde prescritos por profissionais médicos.
 Utilizado pela Secretaria ou Coordenação para pré-registrar ausências comunicadas pelos pais:
 
 * **Período Único ou Intervalo**: Suporta falta de 1 dia ou períodos prolongados (ex: viagens em família de 5 dias).
+* **Caso de Saúde (`motivo_saude`)**: Checkbox opcional (desmarcado por padrão em faltas). Apenas faltas e atestados marcados como *Caso de Saúde* são contabilizados e exportados (CSV, Excel e PDF) na aba **Faltas e Atestados por Doença** (`/relatorios/?tab=doencas`), evitando que ausências pessoais ou viagens contaminem os relatórios epidemiológicos.
 * **Comunicação Prévia**: Marcação se a família entrou em contato via WhatsApp/telefone da escola.
 * **Reflexo na Frequência**: Atualiza a chamada para que o professor veja a justificativa imediatamente ao abrir o diário de classe.
 

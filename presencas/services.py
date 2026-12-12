@@ -540,6 +540,7 @@ def sincronizar_automacoes_enfermaria(atendimento, user=None):
                     'turma': aluno.turma,
                     'motivo': motivo_falta,
                     'justificado': True,
+                    'motivo_saude': True,
                     'cid': cid or '',
                     'observacao': observacoes_medicas or f"Afastamento de Enfermagem com retorno previsto em {data_retorno_prevista.strftime('%d/%m/%Y')}",
                     'registrado_por': registrado_por,
