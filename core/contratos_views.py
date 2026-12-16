@@ -100,6 +100,44 @@ def iter_ym_range(start_ym, end_ym, max_months=60):
     return out
 
 
+def normalizar_empenhos_fatura(fat):
+    """
+    Retorna lista padronizada dos empenhos vinculados a uma fatura (suporta
+    1 nota vinculada a 2 ou mais empenhos, com valor rateado opcional).
+    """
+    raw = getattr(fat, 'empenhos_vinculados', None)
+    itens = []
+    if isinstance(raw, list) and len(raw) > 0:
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            num = str(item.get('numero_empenho') or '').strip()
+            if not num:
+                continue
+            val_raw = item.get('valor')
+            val_dec = None
+            if val_raw not in (None, ''):
+                d_tmp = parse_decimal_brl(val_raw, default=Decimal('0.00'))
+                if d_tmp > 0:
+                    val_dec = d_tmp
+            itens.append({
+                'numero_empenho': num,
+                'valor': float(val_dec) if val_dec is not None else None,
+                'valor_fmt': format_brl(val_dec) if val_dec is not None else '',
+                'valor_raw': format_brl_num(val_dec) if val_dec is not None else '',
+            })
+    if not itens and getattr(fat, 'numero_empenho', ''):
+        partes = [p.strip() for p in re.split(r'[+,;]+', fat.numero_empenho) if p.strip()]
+        for num in partes:
+            itens.append({
+                'numero_empenho': num,
+                'valor': None,
+                'valor_fmt': '',
+                'valor_raw': '',
+            })
+    return itens
+
+
 def calcular_resumo_financeiro_contrato(contrato, today=None):
     """
     Calcula a visão completa de empenhos, cronograma mensal até o final do contrato,
@@ -164,15 +202,98 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
     total_empenhado = Decimal('0.00')
     total_liquidado_empenhos = Decimal('0.00')
 
+    # Mapeia dinamicamente quanto já foi utilizado (faturas PAGAS) e quanto há lançado em aberto por nº de empenho
+    consumido_por_empenho = {}
+    qtd_faturas_pagas_emp = {}
+    pendente_por_empenho = {}
+    for fat in faturas_objs:
+        v_f = Decimal(fat.valor or 0)
+        vincs = normalizar_empenhos_fatura(fat)
+        if not vincs or v_f <= 0:
+            continue
+        is_paga = (fat.status == StatusFaturaContrato.PAGA)
+        target_map = consumido_por_empenho if is_paga else pendente_por_empenho
+        soma_expl = sum((Decimal(str(x['valor'])) for x in vincs if x.get('valor')), Decimal('0.00'))
+        if soma_expl > 0:
+            for x in vincs:
+                k = x['numero_empenho'].strip().upper()
+                if x.get('valor'):
+                    val_add = Decimal(str(x['valor'])).quantize(Decimal('0.01'))
+                    target_map[k] = target_map.get(k, Decimal('0.00')) + val_add
+                    if is_paga:
+                        qtd_faturas_pagas_emp[k] = qtd_faturas_pagas_emp.get(k, 0) + 1
+        else:
+            n_v = len(vincs)
+            parte_base = (v_f / Decimal(n_v)).quantize(Decimal('0.01'))
+            acum_v = Decimal('0.00')
+            for idx_v, x in enumerate(vincs):
+                k = x['numero_empenho'].strip().upper()
+                val_add = (v_f - acum_v) if idx_v == (n_v - 1) else parte_base
+                acum_v += val_add
+                target_map[k] = target_map.get(k, Decimal('0.00')) + val_add
+                if is_paga:
+                    qtd_faturas_pagas_emp[k] = qtd_faturas_pagas_emp.get(k, 0) + 1
+
+    # Agrupa ocorrências por nº de empenho para alocar FIFO caso haja múltiplos lançamentos com o mesmo número
+    contagem_por_num_emp = {}
+    for emp in empenhos_objs:
+        k_n = (emp.numero_empenho or '').strip().upper()
+        contagem_por_num_emp[k_n] = contagem_por_num_emp.get(k_n, 0) + 1
+    saldo_alocar_pago = dict(consumido_por_empenho)
+    saldo_alocar_pend = dict(pendente_por_empenho)
+    idx_alocado_num = {}
+
     for emp in empenhos_objs:
         v_emp = Decimal(emp.valor_empenhado or 0)
-        v_liq = Decimal(emp.valor_liquidado or 0)
-        if emp.status == StatusEmpenhoContrato.PAGO and v_liq <= 0:
-            v_liq = v_emp
+        k_emp = (emp.numero_empenho or '').strip().upper()
+        idx_alocado_num[k_emp] = idx_alocado_num.get(k_emp, 0) + 1
+        is_ultimo_mesmo_num = (idx_alocado_num[k_emp] >= contagem_por_num_emp.get(k_emp, 1))
+
+        disp_pago = saldo_alocar_pago.get(k_emp, Decimal('0.00'))
+        if is_ultimo_mesmo_num:
+            v_liq = disp_pago
+            saldo_alocar_pago[k_emp] = Decimal('0.00')
+        else:
+            v_liq = min(v_emp, disp_pago)
+            saldo_alocar_pago[k_emp] = max(Decimal('0.00'), disp_pago - v_liq)
+
+        disp_pend = saldo_alocar_pend.get(k_emp, Decimal('0.00'))
+        if is_ultimo_mesmo_num:
+            v_pend_fat = disp_pend
+            saldo_alocar_pend[k_emp] = Decimal('0.00')
+        else:
+            v_pend_fat = min(max(Decimal('0.00'), v_emp - v_liq), disp_pend)
+            saldo_alocar_pend[k_emp] = max(Decimal('0.00'), disp_pend - v_pend_fat)
+
         v_rest = max(Decimal('0.00'), v_emp - v_liq)
+        v_exced = max(Decimal('0.00'), v_liq - v_emp)
+        pct_utilizado = (
+            min(100.0, round(float((v_liq / v_emp) * Decimal('100')), 1))
+            if v_emp > 0 else (100.0 if v_liq > 0 else 0.0)
+        )
+
+        # Situação 100% dinâmica calculada a partir das faturas pagas vinculadas ao empenho
+        if v_emp > 0 and v_liq >= (v_emp * Decimal('0.99')):
+            status_din = StatusEmpenhoContrato.PAGO
+            status_din_display = 'Excedido' if v_exced > Decimal('0.01') else 'Pago / Utilizado (100%)'
+        elif v_liq > 0:
+            status_din = StatusEmpenhoContrato.PARCIAL
+            status_din_display = f'Pago Parcial ({pct_utilizado}%)'
+        else:
+            status_din = StatusEmpenhoContrato.PENDENTE
+            status_din_display = 'Em Aberto (0%)'
 
         total_empenhado += v_emp
         total_liquidado_empenhos += v_liq
+
+        # Relação dinâmica do empenho com o valor total do contrato
+        pct_do_contrato = (
+            min(100.0, round(float((v_emp / valor_total_contrato) * Decimal('100')), 1))
+            if valor_total_contrato > 0 else 100.0
+        )
+        is_cobertura_parcial = bool(valor_total_contrato > 0 and v_emp < (valor_total_contrato * Decimal('0.99')))
+        cobertura_label = f"Parcial ({pct_do_contrato}% do contrato)" if is_cobertura_parcial else "Integral (100% do contrato)"
+        qtd_nfs_pagas = qtd_faturas_pagas_emp.get(k_emp, 0)
 
         ci = parse_competencia_ym(emp.competencia_inicio)
         cf = parse_competencia_ym(emp.competencia_fim) or ci
@@ -195,10 +316,10 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
         cf_mm, cf_lbl = format_competencia_br(cf) if cf else ('', '')
         periodo_label = ci_lbl if (not cf or cf == ci) else f"{ci_lbl} a {cf_lbl}"
 
-        # Determina alerta individual do empenho (não pago e competência <= mês atual)
+        # Determina alerta individual do empenho (ainda não quitado por faturas e competência <= mês atual)
         emp_alerta = (
             contrato.status != StatusContrato.ENCERRADO
-            and emp.status != StatusEmpenhoContrato.PAGO
+            and status_din != StatusEmpenhoContrato.PAGO
             and bool(ci and ci <= atual_ym)
         )
         emp_posicao = 'atual' if ci == atual_ym else ('anterior' if (ci and ci < atual_ym) else ('futuro' if ci else 'geral'))
@@ -207,6 +328,8 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
             'id': emp.id,
             'contrato_id': contrato.id,
             'numero_empenho': emp.numero_empenho,
+            'numero_processo': emp.numero_processo or contrato.numero_processo_sei or '',
+            'numero_processo_raw': emp.numero_processo or '',
             'tipo': emp.tipo,
             'tipo_display': emp.get_tipo_display(),
             'competencia_inicio': ci,
@@ -220,8 +343,20 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
             'valor_liquidado_raw': format_brl_num(v_liq),
             'valor_restante': float(v_rest),
             'valor_restante_fmt': format_brl(v_rest),
-            'status': emp.status,
-            'status_display': emp.get_status_display(),
+            'valor_restante_raw': format_brl_num(v_rest),
+            'valor_excedente': float(v_exced),
+            'valor_excedente_fmt': format_brl(v_exced),
+            'valor_pendente_faturas': float(v_pend_fat),
+            'valor_pendente_faturas_fmt': format_brl(v_pend_fat),
+            'pct_utilizado': pct_utilizado,
+            'qtd_faturas_pagas': qtd_nfs_pagas,
+            'pct_do_contrato': pct_do_contrato,
+            'is_cobertura_parcial': is_cobertura_parcial,
+            'cobertura_label': cobertura_label,
+            'valor_consumido_faturas': float(v_liq),
+            'valor_consumido_faturas_fmt': format_brl(v_liq),
+            'status': status_din,
+            'status_display': status_din_display,
             'data_empenho': emp.data_empenho.strftime('%d/%m/%Y') if emp.data_empenho else '',
             'data_empenho_iso': emp.data_empenho.isoformat() if emp.data_empenho else '',
             'data_pagamento': emp.data_pagamento.strftime('%d/%m/%Y') if emp.data_pagamento else '',
@@ -259,12 +394,13 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
         val_liq_anual_rateio = Decimal('0.00')
         empenhos_nums = []
 
+        emp_din_liq_map = {e['id']: Decimal(str(e['valor_liquidado'])).quantize(Decimal('0.01')) for e in empenhos_list}
+        emp_din_st_map = {e['id']: e['status'] for e in empenhos_list}
+
         for emp_obj, n_meses in emps_m:
             empenhos_nums.append(emp_obj.numero_empenho)
             v_e = Decimal(emp_obj.valor_empenhado or 0)
-            v_l = Decimal(emp_obj.valor_liquidado or 0)
-            if emp_obj.status == StatusEmpenhoContrato.PAGO and v_l <= 0:
-                v_l = v_e
+            v_l = emp_din_liq_map.get(emp_obj.id, Decimal('0.00'))
             if emp_obj.tipo == TipoEmpenhoContrato.MENSAL:
                 val_emp_mensal += v_e
                 val_liq_mensal += v_l
@@ -277,16 +413,30 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
             (Decimal(f.valor or 0) for f in fats_m if f.status == StatusFaturaContrato.PAGA),
             Decimal('0.00')
         )
+        val_faturas_lancadas_m = sum(
+            (Decimal(f.valor or 0) for f in fats_m if f.status != StatusFaturaContrato.GLOSADA),
+            Decimal('0.00')
+        )
         tem_fatura_paga = any(f.status == StatusFaturaContrato.PAGA for f in fats_m)
         tem_empenho_mensal_pago = any(
-            e.tipo == TipoEmpenhoContrato.MENSAL and e.status == StatusEmpenhoContrato.PAGO
+            e.tipo == TipoEmpenhoContrato.MENSAL and emp_din_st_map.get(e.id) in (StatusEmpenhoContrato.PAGO, StatusEmpenhoContrato.PARCIAL)
             for e, _ in emps_m
         )
 
-        # Evita dupla contagem entre fatura paga e empenho mensal pago do mesmo mês
-        valor_pago_m = max(val_liq_mensal + val_liq_anual_rateio, val_faturas_pagas_m)
+        # Quando há faturas lançadas no mês, o valor pago do mês reflete exatamente as faturas pagas
+        # em relação ao valor mensal devido; sem faturas no mês, utiliza a liquidação dos empenhos.
+        if len(fats_m) > 0:
+            valor_pago_m = val_faturas_pagas_m
+        else:
+            valor_pago_m = val_liq_mensal + val_liq_anual_rateio
         valor_empenhado_m = val_emp_mensal + val_emp_anual_rateio
         valor_falta_m = max(Decimal('0.00'), valor_mensal_ref - valor_pago_m) if valor_mensal_ref > 0 else Decimal('0.00')
+        valor_falta_lancar_m = max(Decimal('0.00'), valor_mensal_ref - val_faturas_lancadas_m) if valor_mensal_ref > 0 else Decimal('0.00')
+        mes_completo_lancado_m = bool(valor_mensal_ref > 0 and val_faturas_lancadas_m >= (valor_mensal_ref * Decimal('0.99')))
+        pct_pago_mes_m = (
+            min(100.0, round(float((valor_pago_m / valor_mensal_ref) * Decimal('100')), 1))
+            if valor_mensal_ref > 0 else (100.0 if valor_pago_m > 0 else 0.0)
+        )
 
         esta_pago = False
         if valor_mensal_ref > 0:
@@ -304,10 +454,10 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
                 mes_atual_pago = True
 
             status_mes = 'pago_antecipado' if posicao == 'futuro' else 'pago'
-            status_mes_label = 'Pago (Antecipado)' if posicao == 'futuro' else 'Pago'
+            status_mes_label = 'Pago (Antecipado)' if posicao == 'futuro' else 'Pago Completamente'
         elif valor_pago_m > 0:
             status_mes = 'parcial'
-            status_mes_label = 'Pago Parcial'
+            status_mes_label = f'Pago Parcialmente ({pct_pago_mes_m}%)'
             if posicao in ('anterior', 'atual') and contrato.status != StatusContrato.ENCERRADO:
                 meses_alerta.append({
                     'ym': ym,
@@ -365,18 +515,32 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
             'valor_empenhado_fmt': format_brl(valor_empenhado_m),
             'valor_pago': float(valor_pago_m),
             'valor_pago_fmt': format_brl(valor_pago_m),
+            'pct_pago_mes': pct_pago_mes_m,
             'valor_falta': float(valor_falta_m),
             'valor_falta_fmt': format_brl(valor_falta_m),
             'valor_falta_raw': format_brl_num(valor_falta_m if valor_falta_m > 0 else valor_mensal_ref),
+            'valor_lancado': float(val_faturas_lancadas_m),
+            'valor_lancado_fmt': format_brl(val_faturas_lancadas_m),
+            'valor_falta_lancar': float(valor_falta_lancar_m),
+            'valor_falta_lancar_fmt': format_brl(valor_falta_lancar_m),
+            'valor_falta_lancar_raw': format_brl_num(valor_falta_lancar_m) if valor_falta_lancar_m > 0 else '',
+            'mes_completo_lancado': mes_completo_lancado_m,
         })
 
-    # 4. Consolida "Quanto já foi" e "Quanto falta para finalizar"
+    # 4. Consolida "Quanto já foi" e "Quanto falta para finalizar" (dinâmico em relação ao todo)
     soma_faturas_pagas_total = sum(
         (Decimal(f.valor or 0) for f in faturas_objs if f.status == StatusFaturaContrato.PAGA),
         Decimal('0.00')
     )
-    valor_ja_pago = max(soma_pago_cronograma, total_liquidado_empenhos, soma_faturas_pagas_total)
+    if len(faturas_objs) > 0:
+        valor_ja_pago = max(soma_pago_cronograma, soma_faturas_pagas_total)
+    else:
+        valor_ja_pago = max(soma_pago_cronograma, total_liquidado_empenhos)
     valor_falta_finalizar = max(Decimal('0.00'), valor_total_contrato - valor_ja_pago)
+    pct_empenhado_total = (
+        min(100.0, round(float((total_empenhado / valor_total_contrato) * Decimal('100')), 1))
+        if valor_total_contrato > 0 else 0.0
+    )
     pct_executado = (
         min(100.0, round(float((valor_ja_pago / valor_total_contrato) * Decimal('100')), 1))
         if valor_total_contrato > 0
@@ -431,6 +595,7 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
         'valor_total_contrato_fmt': format_brl(valor_total_contrato),
         'total_empenhado': total_empenhado,
         'total_empenhado_fmt': format_brl(total_empenhado),
+        'pct_empenhado_total': pct_empenhado_total,
         'valor_empenhado_pendente': valor_empenhado_pendente,
         'valor_empenhado_pendente_fmt': format_brl(valor_empenhado_pendente),
         'valor_ja_pago': valor_ja_pago,
@@ -620,16 +785,25 @@ def montar_dados_contrato(c, today=None):
         soma_faturas_c += val_fat
         if fat.status == StatusFaturaContrato.PAGA:
             faturas_pagas_c += 1
+        emp_vincs = normalizar_empenhos_fatura(fat)
+        pct_fat_mes = (
+            min(100.0, round(float((val_fat / valor_meta_mensal_c) * Decimal('100')), 1))
+            if valor_meta_mensal_c > 0 else (100.0 if val_fat > 0 else 0.0)
+        )
         fat_dict = {
             'id': fat.id,
             'contrato_id': c.id,
             'competencia': fat.competencia,
             'numero_fatura': fat.numero_fatura,
             'numero_processo': fat.numero_processo or '',
-            'numero_empenho': fat.numero_empenho or '',
+            'numero_empenho': fat.numero_empenho or (' + '.join(x['numero_empenho'] for x in emp_vincs)),
+            'empenhos_vinculados': emp_vincs,
+            'empenhos_vinculados_json': json.dumps(emp_vincs),
+            'qtd_empenhos': len(emp_vincs),
             'valor': float(val_fat),
             'valor_fmt': format_brl(val_fat),
             'valor_raw': format_brl_num(val_fat),
+            'pct_do_mes': pct_fat_mes,
             'data_emissao': fat.data_emissao.strftime('%d/%m/%Y') if fat.data_emissao else '',
             'data_emissao_iso': fat.data_emissao.isoformat() if fat.data_emissao else '',
             'data_vencimento': fat.data_vencimento.strftime('%d/%m/%Y') if fat.data_vencimento else '',
@@ -664,7 +838,8 @@ def montar_dados_contrato(c, today=None):
             }
         grp = faturas_grupos_map[ym_key]
         grp['faturas'].append(fat_dict)
-        grp['soma_lancado'] += val_fat
+        if fat.status != StatusFaturaContrato.GLOSADA:
+            grp['soma_lancado'] += val_fat
         if fat.status == StatusFaturaContrato.PAGA:
             grp['soma_pago'] += val_fat
             grp['qtd_pagas'] += 1
@@ -683,8 +858,17 @@ def montar_dados_contrato(c, today=None):
             min(100.0, round(float((s_lanc / valor_meta_mensal_c) * Decimal('100')), 1))
             if valor_meta_mensal_c > 0 else (100.0 if s_lanc > 0 else 0.0)
         )
-        mes_completo_pago = (s_pago >= valor_meta_mensal_c * Decimal('0.99')) if valor_meta_mensal_c > 0 else (grp['qtd_pagas'] == len(grp['faturas']))
+        mes_completo_pago = (s_pago >= valor_meta_mensal_c * Decimal('0.99')) if valor_meta_mensal_c > 0 else (grp['qtd_pagas'] == len(grp['faturas']) and grp['qtd_pagas'] > 0)
         mes_completo_lancado = (s_lanc >= valor_meta_mensal_c * Decimal('0.99')) if valor_meta_mensal_c > 0 else True
+        if mes_completo_pago:
+            status_pag_mes = 'completo'
+            status_pag_label = f'Pago Completamente ({pct_pago}%)'
+        elif s_pago > 0:
+            status_pag_mes = 'parcial'
+            status_pag_label = f'Pago Parcialmente ({pct_pago}%)'
+        else:
+            status_pag_mes = 'aberto'
+            status_pag_label = 'Em Aberto (0% pago)'
         faturas_por_mes.append({
             'ym': grp['ym'],
             'competencia_display': grp['competencia_display'],
@@ -692,11 +876,15 @@ def montar_dados_contrato(c, today=None):
             'faturas': grp['faturas'],
             'qtd_notas': len(grp['faturas']),
             'qtd_pagas': grp['qtd_pagas'],
+            'soma_lancado': float(s_lanc),
             'soma_lancado_fmt': format_brl(s_lanc),
+            'soma_pago': float(s_pago),
             'soma_pago_fmt': format_brl(s_pago),
+            'valor_meta_mes': float(valor_meta_mensal_c),
             'valor_meta_mes_fmt': format_brl(valor_meta_mensal_c),
             'falta_pago': float(falta_pago),
             'falta_pago_fmt': format_brl(falta_pago),
+            'falta_pago_raw': format_brl_num(falta_pago if falta_pago > 0 else valor_meta_mensal_c),
             'falta_lancar': float(falta_lancar),
             'falta_lancar_fmt': format_brl(falta_lancar),
             'falta_lancar_raw': format_brl_num(falta_lancar if falta_lancar > 0 else valor_meta_mensal_c),
@@ -704,6 +892,8 @@ def montar_dados_contrato(c, today=None):
             'pct_lancado_mes': pct_lanc,
             'mes_completo_pago': mes_completo_pago,
             'mes_completo_lancado': mes_completo_lancado,
+            'status_pagamento_mes': status_pag_mes,
+            'status_pagamento_label': status_pag_label,
         })
 
     anexos_list = [
@@ -718,6 +908,37 @@ def montar_dados_contrato(c, today=None):
     total_anexos_faturas = sum(1 for f in faturas_list if f.get('documento_url'))
     total_anexos_zip = len(anexos_list) + total_anexos_faturas
 
+    # Opções únicas de empenhos existentes no contrato (para busca/seleção em Faturas e novos Empenhos)
+    empenhos_opcoes = []
+    seen_emp_nums = set()
+    for emp_d in fin_c['empenhos']:
+        num_k = (emp_d.get('numero_empenho') or '').strip()
+        if not num_k or num_k.upper() in seen_emp_nums:
+            continue
+        seen_emp_nums.add(num_k.upper())
+        empenhos_opcoes.append({
+            'numero_empenho': num_k,
+            'tipo_display': emp_d.get('tipo_display', ''),
+            'periodo_label': emp_d.get('periodo_label', ''),
+            'valor_empenhado': emp_d.get('valor_empenhado', 0),
+            'valor_empenhado_fmt': emp_d.get('valor_empenhado_fmt', ''),
+            'valor_liquidado': emp_d.get('valor_liquidado', 0),
+            'valor_liquidado_fmt': emp_d.get('valor_liquidado_fmt', 'R$ 0,00'),
+            'valor_restante': emp_d.get('valor_restante', 0),
+            'valor_restante_fmt': emp_d.get('valor_restante_fmt', ''),
+            'valor_restante_raw': emp_d.get('valor_restante_raw', ''),
+            'status': emp_d.get('status', 'pendente'),
+            'label': f"{num_k} · {emp_d.get('periodo_label', '')} · Valor: {emp_d.get('valor_empenhado_fmt', '')} · Falta: {emp_d.get('valor_restante_fmt', '')}",
+        })
+    if c.numero_empenho and c.numero_empenho.strip().upper() not in seen_emp_nums:
+        empenhos_opcoes.append({
+            'numero_empenho': c.numero_empenho.strip(),
+            'tipo_display': 'Principal',
+            'periodo_label': 'Contrato',
+            'valor_empenhado_fmt': '',
+            'label': f"{c.numero_empenho.strip()} (Empenho principal do contrato)",
+        })
+
     return {
         'id': c.id,
         'numero_contrato': c.numero_contrato,
@@ -725,6 +946,7 @@ def montar_dados_contrato(c, today=None):
         'objeto': c.objeto,
         'empresa_contratada': c.empresa_contratada or '',
         'valor_mensal': float(c.valor_mensal or 0),
+        'valor_meta_mensal': float(valor_meta_mensal_c),
         'valor_mensal_fmt': format_brl(c.valor_mensal),
         'valor_mensal_raw': format_brl_num(c.valor_mensal),
         'valor_anual': float(c.valor_anual or 0),
@@ -745,6 +967,17 @@ def montar_dados_contrato(c, today=None):
         'total_anexos_zip': total_anexos_zip,
         'faturas': faturas_list,
         'faturas_por_mes': faturas_por_mes,
+        'faturas_por_mes_json': json.dumps([
+            {
+                'competencia_input': g['competencia_input'],
+                'ym': g['ym'],
+                'soma_pago': g['soma_pago'],
+                'soma_lancado': g['soma_lancado'],
+                'valor_meta_mes': g['valor_meta_mes'],
+                'falta_pago': g['falta_pago'],
+            }
+            for g in faturas_por_mes
+        ]),
         'faturas_json': json.dumps(faturas_list),
         'total_faturas': len(faturas_list),
         'total_meses_faturados': len(faturas_por_mes),
@@ -753,7 +986,10 @@ def montar_dados_contrato(c, today=None):
         # Empenhos & Cronograma Financeiro até o fim do contrato
         'empenhos': fin_c['empenhos'],
         'empenhos_json': json.dumps(fin_c['empenhos']),
+        'empenhos_opcoes': empenhos_opcoes,
+        'empenhos_opcoes_json': json.dumps(empenhos_opcoes),
         'total_empenhos': fin_c['total_empenhos'],
+        'pct_empenhado_total': fin_c['pct_empenhado_total'],
         'cronograma_meses': fin_c['cronograma_meses'],
         'total_meses': fin_c['total_meses'],
         'meses_pagos_count': fin_c['meses_pagos_count'],
@@ -1159,16 +1395,17 @@ def salvar_contrato_api(request):
                     comp_ini = parse_competencia_ym(emp_item.get('competencia_inicio'))
                     comp_fim = parse_competencia_ym(emp_item.get('competencia_fim')) or comp_ini
                     val_emp = parse_decimal_brl(emp_item.get('valor_empenhado'))
+                    num_proc_e = (emp_item.get('numero_processo') or contrato.numero_processo_sei or '').strip()
                     status_e = (emp_item.get('status') or StatusEmpenhoContrato.PENDENTE).strip()
                     if status_e not in [c[0] for c in StatusEmpenhoContrato.choices]:
                         status_e = StatusEmpenhoContrato.PENDENTE
                     val_liq = parse_decimal_brl(emp_item.get('valor_liquidado'))
-                    if status_e == StatusEmpenhoContrato.PAGO and val_liq <= 0:
+                    if status_e in (StatusEmpenhoContrato.PAGO, StatusEmpenhoContrato.PARCIAL) and val_liq <= 0:
                         val_liq = val_emp
                     elif status_e == StatusEmpenhoContrato.PENDENTE:
                         val_liq = Decimal('0.00')
                     dt_pag = parse_optional_date(emp_item.get('data_pagamento'))
-                    if status_e == StatusEmpenhoContrato.PAGO and not dt_pag:
+                    if status_e in (StatusEmpenhoContrato.PAGO, StatusEmpenhoContrato.PARCIAL) and not dt_pag:
                         dt_pag = timezone.localdate()
                     obs_e = (emp_item.get('observacao') or '').strip()
 
@@ -1176,6 +1413,7 @@ def salvar_contrato_api(request):
                         emp_obj = EmpenhoContrato.objects.filter(id=int(emp_id), contrato=contrato).first()
                         if emp_obj:
                             emp_obj.numero_empenho = num_e
+                            emp_obj.numero_processo = num_proc_e
                             emp_obj.tipo = tipo_e
                             emp_obj.competencia_inicio = comp_ini
                             emp_obj.competencia_fim = comp_fim
@@ -1190,6 +1428,7 @@ def salvar_contrato_api(request):
                     novo_emp = EmpenhoContrato.objects.create(
                         contrato=contrato,
                         numero_empenho=num_e,
+                        numero_processo=num_proc_e,
                         tipo=tipo_e,
                         competencia_inicio=comp_ini,
                         competencia_fim=comp_fim,
@@ -1338,6 +1577,157 @@ def excluir_contrato_api(request, contrato_id):
         return JsonResponse({'success': False, 'error': f'Erro ao excluir contrato: {str(e)}'}, status=500)
 
 
+def validar_limites_fatura(contrato, valor_fatura, status_fatura, empenhos_vinculados_limpos, fatura_excluir_id=None, competencia=''):
+    """
+    Valida automaticamente os limites financeiros antes de salvar ou alterar situação de fatura:
+    1. Valor da fatura > 0;
+    2. Valor da fatura e soma das faturas da mesma competência <= valor mensal do contrato;
+    3. Valor da fatura e soma das faturas pagas + esta fatura <= valor total do contrato;
+    4. Soma dos valores rateados entre empenhos <= valor da fatura;
+    5. Nenhum empenho existente pode ser utilizado além do seu saldo disponível.
+    Faturas glosadas/contestadas não ocupam nem são bloqueadas pelo teto.
+    Retorna string de erro ou None se tudo estiver válido.
+    """
+    val_fat = Decimal(valor_fatura or 0).quantize(Decimal('0.01'))
+    if val_fat <= Decimal('0.00'):
+        return 'Informe um valor de fatura maior que zero.'
+
+    if status_fatura == StatusFaturaContrato.GLOSADA:
+        return None
+
+    tol = Decimal('0.01')
+    fin_c = calcular_resumo_financeiro_contrato(contrato)
+    val_total_contrato = Decimal(fin_c.get('valor_total_contrato') or 0).quantize(Decimal('0.01'))
+
+    # 1. Validação do teto mensal (por competência)
+    valor_mensal_ref = Decimal(contrato.valor_mensal or 0).quantize(Decimal('0.01'))
+    if valor_mensal_ref <= Decimal('0.00') and contrato.valor_anual and contrato.valor_anual > 0:
+        valor_mensal_ref = (Decimal(contrato.valor_anual) / Decimal('12')).quantize(Decimal('0.01'))
+
+    if valor_mensal_ref > Decimal('0.00'):
+        if val_fat > valor_mensal_ref + tol:
+            return (
+                f'O valor da fatura ({format_brl(val_fat)}) não pode ser maior que o valor mensal '
+                f'do contrato ({format_brl(valor_mensal_ref)}).'
+            )
+        comp_raw = (competencia or '').strip()
+        comp_key = parse_competencia_ym(comp_raw) or comp_raw.lower()
+        if comp_key:
+            outras_ativas_qs = contrato.faturas.exclude(status=StatusFaturaContrato.GLOSADA)
+            if fatura_excluir_id and str(fatura_excluir_id).isdigit():
+                outras_ativas_qs = outras_ativas_qs.exclude(id=int(fatura_excluir_id))
+            soma_outras_mes = Decimal('0.00')
+            for f_m in outras_ativas_qs:
+                f_comp_key = parse_competencia_ym(f_m.competencia) or (f_m.competencia or '').strip().lower()
+                if f_comp_key == comp_key:
+                    soma_outras_mes += Decimal(f_m.valor or 0)
+            saldo_mes_disp = max(Decimal('0.00'), valor_mensal_ref - soma_outras_mes)
+            if soma_outras_mes + val_fat > valor_mensal_ref + tol:
+                return (
+                    f'O valor desta fatura ({format_brl(val_fat)}) ultrapassa o valor mensal do contrato '
+                    f'({format_brl(valor_mensal_ref)}) para a competência {comp_raw or comp_key}. '
+                    f'Já lançado no mês: {format_brl(soma_outras_mes)} · Saldo disponível no mês: {format_brl(saldo_mes_disp)}.'
+                )
+
+    outras_pagas_qs = contrato.faturas.filter(status=StatusFaturaContrato.PAGA)
+    if fatura_excluir_id and str(fatura_excluir_id).isdigit():
+        outras_pagas_qs = outras_pagas_qs.exclude(id=int(fatura_excluir_id))
+    outras_pagas_list = list(outras_pagas_qs)
+
+    if val_total_contrato > Decimal('0.00'):
+        if val_fat > val_total_contrato + tol:
+            return (
+                f'O valor da fatura ({format_brl(val_fat)}) não pode ser maior que o valor total '
+                f'do contrato ({format_brl(val_total_contrato)}).'
+            )
+        soma_outras_pagas = sum((Decimal(f.valor or 0) for f in outras_pagas_list), Decimal('0.00'))
+        saldo_contrato_disp = max(Decimal('0.00'), val_total_contrato - soma_outras_pagas)
+        if soma_outras_pagas + val_fat > val_total_contrato + tol:
+            return (
+                f'O pagamento/lançamento ({format_brl(val_fat)}) ultrapassa o saldo disponível do contrato '
+                f'({format_brl(saldo_contrato_disp)} de {format_brl(val_total_contrato)} · Já pago: {format_brl(soma_outras_pagas)}).'
+            )
+
+    if empenhos_vinculados_limpos:
+        soma_expl = sum(
+            (Decimal(str(x['valor'])).quantize(Decimal('0.01')) for x in empenhos_vinculados_limpos if x.get('valor')),
+            Decimal('0.00')
+        )
+        if soma_expl > val_fat + tol:
+            return (
+                f'A soma dos valores alocados nos empenhos ({format_brl(soma_expl)}) não pode ser maior '
+                f'que o valor total da fatura ({format_brl(val_fat)}).'
+            )
+
+        # Soma teto disponível por número de empenho já cadastrado no contrato
+        total_empenhado_por_num = {}
+        nome_orig_por_num = {}
+        for emp_obj in contrato.empenhos.all():
+            k = (emp_obj.numero_empenho or '').strip().upper()
+            if not k:
+                continue
+            total_empenhado_por_num[k] = total_empenhado_por_num.get(k, Decimal('0.00')) + Decimal(emp_obj.valor_empenhado or 0)
+            nome_orig_por_num.setdefault(k, emp_obj.numero_empenho.strip())
+
+        if total_empenhado_por_num:
+            # Calcula o quanto já foi consumido por OUTRAS faturas pagas em cada empenho
+            usado_por_num = {}
+            for f_p in outras_pagas_list:
+                v_fp = Decimal(f_p.valor or 0)
+                vincs_fp = normalizar_empenhos_fatura(f_p)
+                if not vincs_fp or v_fp <= 0:
+                    continue
+                s_fp = sum((Decimal(str(x['valor'])) for x in vincs_fp if x.get('valor')), Decimal('0.00'))
+                if s_fp > 0:
+                    for x in vincs_fp:
+                        k = x['numero_empenho'].strip().upper()
+                        if x.get('valor'):
+                            usado_por_num[k] = usado_por_num.get(k, Decimal('0.00')) + Decimal(str(x['valor'])).quantize(Decimal('0.01'))
+                else:
+                    n_fp = len(vincs_fp)
+                    base_fp = (v_fp / Decimal(n_fp)).quantize(Decimal('0.01'))
+                    ac_fp = Decimal('0.00')
+                    for idx_fp, x in enumerate(vincs_fp):
+                        k = x['numero_empenho'].strip().upper()
+                        add_fp = (v_fp - ac_fp) if idx_fp == (n_fp - 1) else base_fp
+                        ac_fp += add_fp
+                        usado_por_num[k] = usado_por_num.get(k, Decimal('0.00')) + add_fp
+
+            # Calcula quanto ESTA fatura pretende utilizar de cada empenho
+            novo_uso_por_num = {}
+            sem_valor_itens = [x for x in empenhos_vinculados_limpos if not x.get('valor')]
+            com_valor_itens = [x for x in empenhos_vinculados_limpos if x.get('valor')]
+            for x in com_valor_itens:
+                k = x['numero_empenho'].strip().upper()
+                novo_uso_por_num[k] = novo_uso_por_num.get(k, Decimal('0.00')) + Decimal(str(x['valor'])).quantize(Decimal('0.01'))
+            if sem_valor_itens:
+                restante_dist = max(Decimal('0.00'), val_fat - soma_expl)
+                n_sem = len(sem_valor_itens)
+                base_sem = (restante_dist / Decimal(n_sem)).quantize(Decimal('0.01'))
+                ac_sem = Decimal('0.00')
+                for idx_s, x in enumerate(sem_valor_itens):
+                    k = x['numero_empenho'].strip().upper()
+                    add_s = (restante_dist - ac_sem) if idx_s == (n_sem - 1) else base_sem
+                    ac_sem += add_s
+                    novo_uso_por_num[k] = novo_uso_por_num.get(k, Decimal('0.00')) + add_s
+
+            for k_num, val_alocar in novo_uso_por_num.items():
+                if k_num not in total_empenhado_por_num:
+                    continue
+                teto = total_empenhado_por_num[k_num]
+                ja_usado = usado_por_num.get(k_num, Decimal('0.00'))
+                disp = max(Decimal('0.00'), teto - ja_usado)
+                if val_alocar > disp + tol:
+                    rotulo = nome_orig_por_num.get(k_num, k_num)
+                    return (
+                        f'Saldo insuficiente no empenho "{rotulo}": valor a utilizar ({format_brl(val_alocar)}) '
+                        f'excede o saldo disponível ({format_brl(disp)} de {format_brl(teto)} · Já utilizado: {format_brl(ja_usado)}). '
+                        f'Vincule um segundo empenho ou ajuste o valor.'
+                    )
+
+    return None
+
+
 @login_required
 @gestao_contratual_required
 @require_POST
@@ -1355,8 +1745,49 @@ def salvar_fatura_contrato_api(request, contrato_id):
         fatura_id = data.get('fatura_id')
         competencia = (data.get('competencia') or '').strip()
         numero_fatura = (data.get('numero_fatura') or '').strip()
-        numero_processo = (data.get('numero_processo') or '').strip()
-        numero_empenho = (data.get('numero_empenho') or '').strip()
+        numero_processo = (data.get('numero_processo') or '').strip() or (contrato.numero_processo_sei or '')
+        numero_empenho_str = (data.get('numero_empenho') or '').strip()
+        cadastrar_novos_empenhos = str(data.get('cadastrar_novos_empenhos', '1')).strip().lower() in ('1', 'true', 'on', 'sim')
+
+        # Suporte a 1 nota vinculada a 2 ou mais empenhos (empenhos_vinculados)
+        empenhos_vinc_raw = data.get('empenhos_vinculados')
+        if isinstance(empenhos_vinc_raw, str):
+            try:
+                empenhos_vinc_parsed = json.loads(empenhos_vinc_raw)
+            except (ValueError, TypeError):
+                empenhos_vinc_parsed = []
+        elif isinstance(empenhos_vinc_raw, list):
+            empenhos_vinc_parsed = empenhos_vinc_raw
+        else:
+            empenhos_vinc_parsed = []
+
+        empenhos_vinculados_limpos = []
+        for item_ev in empenhos_vinc_parsed:
+            if not isinstance(item_ev, dict):
+                continue
+            num_ev = str(item_ev.get('numero_empenho') or '').strip()
+            if not num_ev:
+                continue
+            val_ev_raw = item_ev.get('valor')
+            val_ev_num = None
+            if val_ev_raw not in (None, ''):
+                d_ev = parse_decimal_brl(val_ev_raw, default=Decimal('0.00'))
+                if d_ev > 0:
+                    val_ev_num = float(d_ev)
+            empenhos_vinculados_limpos.append({
+                'numero_empenho': num_ev,
+                'valor': val_ev_num,
+            })
+
+        if empenhos_vinculados_limpos:
+            numero_empenho = ' + '.join(x['numero_empenho'] for x in empenhos_vinculados_limpos)[:300]
+        elif numero_empenho_str:
+            partes_ne = [p.strip() for p in re.split(r'[+,;]+', numero_empenho_str) if p.strip()]
+            empenhos_vinculados_limpos = [{'numero_empenho': p, 'valor': None} for p in partes_ne]
+            numero_empenho = ' + '.join(partes_ne)[:300]
+        else:
+            numero_empenho = ''
+
         valor = parse_decimal_brl(data.get('valor'))
         data_emissao = parse_optional_date(data.get('data_emissao'))
         data_vencimento = parse_optional_date(data.get('data_vencimento'))
@@ -1371,38 +1802,95 @@ def salvar_fatura_contrato_api(request, contrato_id):
         if not competencia or not numero_fatura:
             return JsonResponse({'success': False, 'error': 'Competência e Nº da Fatura são obrigatórios.'}, status=400)
 
-        if fatura_id and str(fatura_id).isdigit():
-            fatura = get_object_or_404(FaturaContrato, id=int(fatura_id), contrato=contrato)
-            fatura.competencia = competencia
-            fatura.numero_fatura = numero_fatura
-            fatura.numero_processo = numero_processo
-            fatura.numero_empenho = numero_empenho
-            fatura.valor = valor
-            fatura.data_emissao = data_emissao
-            fatura.data_vencimento = data_vencimento
-            fatura.data_pagamento = data_pagamento
-            fatura.status = status
-            fatura.observacao = observacao
-            if documento:
-                fatura.documento = documento
-            fatura.save()
-            msg = f'Fatura "{fatura.numero_fatura}" ({fatura.competencia}) atualizada com sucesso!'
-        else:
-            fatura = FaturaContrato.objects.create(
-                contrato=contrato,
-                competencia=competencia,
-                numero_fatura=numero_fatura,
-                numero_processo=numero_processo,
-                numero_empenho=numero_empenho or contrato.numero_empenho,
-                valor=valor,
-                data_emissao=data_emissao,
-                data_vencimento=data_vencimento,
-                data_pagamento=data_pagamento,
-                status=status,
-                observacao=observacao,
-                documento=documento,
-            )
-            msg = f'Fatura "{fatura.numero_fatura}" ({fatura.competencia}) registrada no contrato {contrato.numero_contrato}!'
+        erro_limite = validar_limites_fatura(
+            contrato=contrato,
+            valor_fatura=valor,
+            status_fatura=status,
+            empenhos_vinculados_limpos=empenhos_vinculados_limpos,
+            fatura_excluir_id=fatura_id if (fatura_id and str(fatura_id).isdigit()) else None,
+            competencia=competencia,
+        )
+        if erro_limite:
+            return JsonResponse({'success': False, 'error': erro_limite}, status=400)
+
+        with transaction.atomic():
+            if fatura_id and str(fatura_id).isdigit():
+                fatura = get_object_or_404(FaturaContrato, id=int(fatura_id), contrato=contrato)
+                fatura.competencia = competencia
+                fatura.numero_fatura = numero_fatura
+                fatura.numero_processo = numero_processo
+                fatura.numero_empenho = numero_empenho
+                fatura.empenhos_vinculados = empenhos_vinculados_limpos
+                fatura.valor = valor
+                fatura.data_emissao = data_emissao
+                fatura.data_vencimento = data_vencimento
+                fatura.data_pagamento = data_pagamento
+                fatura.status = status
+                fatura.observacao = observacao
+                if documento:
+                    fatura.documento = documento
+                fatura.save()
+                msg = f'Fatura "{fatura.numero_fatura}" ({fatura.competencia}) atualizada com sucesso!'
+            else:
+                fatura = FaturaContrato.objects.create(
+                    contrato=contrato,
+                    competencia=competencia,
+                    numero_fatura=numero_fatura,
+                    numero_processo=numero_processo,
+                    numero_empenho=numero_empenho,
+                    empenhos_vinculados=empenhos_vinculados_limpos,
+                    valor=valor,
+                    data_emissao=data_emissao,
+                    data_vencimento=data_vencimento,
+                    data_pagamento=data_pagamento,
+                    status=status,
+                    observacao=observacao,
+                    documento=documento,
+                )
+                msg = f'Fatura "{fatura.numero_fatura}" ({fatura.competencia}) registrada no contrato {contrato.numero_contrato}!'
+
+            # Se novos números de empenho foram informados na fatura e ainda não existem no contrato, cadastra-os automaticamente
+            if cadastrar_novos_empenhos and empenhos_vinculados_limpos:
+                existentes_upper = set(
+                    n.strip().upper()
+                    for n in contrato.empenhos.values_list('numero_empenho', flat=True)
+                    if n
+                )
+                comp_ym = parse_competencia_ym(competencia)
+                qtd_ev = len(empenhos_vinculados_limpos)
+                val_contrato_ref = Decimal(contrato.valor_anual or 0) or (Decimal(contrato.valor_mensal or 0) * Decimal('12'))
+                for ev in empenhos_vinculados_limpos:
+                    num_ev = ev['numero_empenho'].strip()
+                    if not num_ev or num_ev.upper() in existentes_upper:
+                        continue
+                    v_ev_dec = (
+                        Decimal(str(ev['valor'])).quantize(Decimal('0.01'))
+                        if ev.get('valor')
+                        else (valor / Decimal(max(qtd_ev, 1))).quantize(Decimal('0.01'))
+                    )
+                    if status == StatusFaturaContrato.PAGA:
+                        st_ev = (
+                            StatusEmpenhoContrato.PARCIAL
+                            if (val_contrato_ref > 0 and v_ev_dec < val_contrato_ref * Decimal('0.99'))
+                            else StatusEmpenhoContrato.PAGO
+                        )
+                    else:
+                        st_ev = StatusEmpenhoContrato.PENDENTE
+                    EmpenhoContrato.objects.create(
+                        contrato=contrato,
+                        numero_empenho=num_ev,
+                        numero_processo=numero_processo,
+                        tipo=TipoEmpenhoContrato.MENSAL,
+                        competencia_inicio=comp_ym,
+                        competencia_fim=comp_ym,
+                        valor_empenhado=v_ev_dec,
+                        valor_liquidado=v_ev_dec if st_ev in (StatusEmpenhoContrato.PAGO, StatusEmpenhoContrato.PARCIAL) else Decimal('0.00'),
+                        status=st_ev,
+                        data_empenho=data_emissao or timezone.localdate(),
+                        data_pagamento=data_pagamento if st_ev in (StatusEmpenhoContrato.PAGO, StatusEmpenhoContrato.PARCIAL) else None,
+                        observacao=f'Criado automaticamente a partir da Fatura {numero_fatura}',
+                    )
+                    existentes_upper.add(num_ev.upper())
 
         messages.success(request, msg)
         return JsonResponse({'success': True, 'message': msg, 'fatura_id': fatura.id})
@@ -1425,6 +1913,18 @@ def atualizar_status_fatura_api(request, fatura_id):
         novo_status = (data.get('status') or '').strip()
         if novo_status not in [c[0] for c in StatusFaturaContrato.choices]:
             return JsonResponse({'success': False, 'error': 'Situação inválida.'}, status=400)
+
+        if novo_status != StatusFaturaContrato.GLOSADA:
+            erro_limite = validar_limites_fatura(
+                contrato=fatura.contrato,
+                valor_fatura=fatura.valor,
+                status_fatura=novo_status,
+                empenhos_vinculados_limpos=normalizar_empenhos_fatura(fatura),
+                fatura_excluir_id=fatura.id,
+                competencia=fatura.competencia,
+            )
+            if erro_limite:
+                return JsonResponse({'success': False, 'error': erro_limite}, status=400)
 
         fatura.status = novo_status
         if novo_status == StatusFaturaContrato.PAGA:
@@ -1487,9 +1987,12 @@ def salvar_empenho_contrato_api(request, contrato_id):
         if isinstance(empenhos_lote, list):
             criados = []
             erros = []
+            fin_ref_c = calcular_resumo_financeiro_contrato(contrato)
+            val_tot_c = fin_ref_c['valor_total_contrato']
             with transaction.atomic():
                 for idx, item in enumerate(empenhos_lote, start=1):
                     num_e = (item.get('numero_empenho') or '').strip()
+                    num_proc_e = (item.get('numero_processo') or contrato.numero_processo_sei or '').strip()
                     val_emp = parse_decimal_brl(item.get('valor_empenhado'))
                     if not num_e:
                         erros.append(f'Linha {idx}: informe o Nº do Empenho.')
@@ -1506,20 +2009,26 @@ def salvar_empenho_contrato_api(request, contrato_id):
                     status_e = (item.get('status') or StatusEmpenhoContrato.PENDENTE).strip()
                     if status_e not in [c[0] for c in StatusEmpenhoContrato.choices]:
                         status_e = StatusEmpenhoContrato.PENDENTE
-                    val_liq = parse_decimal_brl(item.get('valor_liquidado'))
-                    if status_e == StatusEmpenhoContrato.PAGO and val_liq <= 0:
+
+                    # Se o empenho for marcado como pago mas seu valor for menor que o total do contrato,
+                    # ele representa automaticamente um pagamento parcial em relação ao todo (liquidando 100% do valor do empenho).
+                    if status_e == StatusEmpenhoContrato.PAGO and val_tot_c > 0 and val_emp < (val_tot_c * Decimal('0.99')):
+                        status_e = StatusEmpenhoContrato.PARCIAL
+
+                    if status_e in (StatusEmpenhoContrato.PAGO, StatusEmpenhoContrato.PARCIAL):
                         val_liq = val_emp
-                    elif status_e == StatusEmpenhoContrato.PENDENTE:
+                    else:
                         val_liq = Decimal('0.00')
                     dt_emp = parse_optional_date(item.get('data_empenho')) or timezone.localdate()
                     dt_pag = parse_optional_date(item.get('data_pagamento'))
-                    if status_e == StatusEmpenhoContrato.PAGO and not dt_pag:
+                    if status_e in (StatusEmpenhoContrato.PAGO, StatusEmpenhoContrato.PARCIAL) and not dt_pag:
                         dt_pag = timezone.localdate()
                     obs_e = (item.get('observacao') or '').strip()
 
                     emp = EmpenhoContrato.objects.create(
                         contrato=contrato,
                         numero_empenho=num_e,
+                        numero_processo=num_proc_e,
                         tipo=tipo_e,
                         competencia_inicio=comp_ini,
                         competencia_fim=comp_fim,
@@ -1558,6 +2067,7 @@ def salvar_empenho_contrato_api(request, contrato_id):
         # Modo 2: Criação ou edição individual
         empenho_id = data.get('empenho_id')
         numero_empenho = (data.get('numero_empenho') or '').strip()
+        numero_processo = (data.get('numero_processo') or contrato.numero_processo_sei or '').strip()
         tipo = (data.get('tipo') or TipoEmpenhoContrato.MENSAL).strip()
         if tipo not in [c[0] for c in TipoEmpenhoContrato.choices]:
             tipo = TipoEmpenhoContrato.MENSAL
@@ -1569,15 +2079,19 @@ def salvar_empenho_contrato_api(request, contrato_id):
         if status not in [c[0] for c in StatusEmpenhoContrato.choices]:
             status = StatusEmpenhoContrato.PENDENTE
 
-        valor_liquidado = parse_decimal_brl(data.get('valor_liquidado'))
-        if status == StatusEmpenhoContrato.PAGO and valor_liquidado <= 0:
+        fin_ref_c = calcular_resumo_financeiro_contrato(contrato)
+        val_tot_c = fin_ref_c['valor_total_contrato']
+        if status == StatusEmpenhoContrato.PAGO and val_tot_c > 0 and valor_empenhado < (val_tot_c * Decimal('0.99')):
+            status = StatusEmpenhoContrato.PARCIAL
+
+        if status in (StatusEmpenhoContrato.PAGO, StatusEmpenhoContrato.PARCIAL):
             valor_liquidado = valor_empenhado
-        elif status == StatusEmpenhoContrato.PENDENTE:
+        else:
             valor_liquidado = Decimal('0.00')
 
         data_empenho = parse_optional_date(data.get('data_empenho'))
         data_pagamento = parse_optional_date(data.get('data_pagamento'))
-        if status == StatusEmpenhoContrato.PAGO and not data_pagamento:
+        if status in (StatusEmpenhoContrato.PAGO, StatusEmpenhoContrato.PARCIAL) and not data_pagamento:
             data_pagamento = timezone.localdate()
         observacao = (data.get('observacao') or '').strip()
 
@@ -1588,7 +2102,19 @@ def salvar_empenho_contrato_api(request, contrato_id):
 
         if empenho_id and str(empenho_id).isdigit():
             emp = get_object_or_404(EmpenhoContrato, id=int(empenho_id), contrato=contrato)
+            emp_atual_din = next((e for e in fin_ref_c.get('empenhos', []) if e['id'] == emp.id), None)
+            if emp_atual_din:
+                ja_utilizado_emp = Decimal(str(emp_atual_din.get('valor_liquidado') or 0)).quantize(Decimal('0.01'))
+                if valor_empenhado + Decimal('0.01') < ja_utilizado_emp:
+                    return JsonResponse({
+                        'success': False,
+                        'error': (
+                            f'O valor do empenho ({format_brl(valor_empenhado)}) não pode ser menor '
+                            f'do que o valor já utilizado pelas faturas pagas vinculadas ({format_brl(ja_utilizado_emp)}).'
+                        ),
+                    }, status=400)
             emp.numero_empenho = numero_empenho
+            emp.numero_processo = numero_processo
             emp.tipo = tipo
             emp.competencia_inicio = comp_inicio
             emp.competencia_fim = comp_fim
@@ -1604,6 +2130,7 @@ def salvar_empenho_contrato_api(request, contrato_id):
             emp = EmpenhoContrato.objects.create(
                 contrato=contrato,
                 numero_empenho=numero_empenho,
+                numero_processo=numero_processo,
                 tipo=tipo,
                 competencia_inicio=comp_inicio,
                 competencia_fim=comp_fim,
@@ -1641,20 +2168,20 @@ def atualizar_status_empenho_api(request, empenho_id):
         if novo_status not in [c[0] for c in StatusEmpenhoContrato.choices]:
             return JsonResponse({'success': False, 'error': 'Situação de empenho inválida.'}, status=400)
 
+        fin_ref_c = calcular_resumo_financeiro_contrato(emp.contrato)
+        val_tot_c = fin_ref_c['valor_total_contrato']
+        v_emp = Decimal(emp.valor_empenhado or 0)
+        if novo_status == StatusEmpenhoContrato.PAGO and val_tot_c > 0 and v_emp < (val_tot_c * Decimal('0.99')):
+            novo_status = StatusEmpenhoContrato.PARCIAL
+
         emp.status = novo_status
-        if novo_status == StatusEmpenhoContrato.PAGO:
-            emp.valor_liquidado = emp.valor_empenhado
+        if novo_status in (StatusEmpenhoContrato.PAGO, StatusEmpenhoContrato.PARCIAL):
+            emp.valor_liquidado = v_emp
             if not emp.data_pagamento:
                 emp.data_pagamento = timezone.localdate()
-        elif novo_status == StatusEmpenhoContrato.PENDENTE:
+        else:
             emp.valor_liquidado = Decimal('0.00')
             emp.data_pagamento = None
-        else:
-            v_liq_in = data.get('valor_liquidado')
-            if v_liq_in not in (None, ''):
-                emp.valor_liquidado = parse_decimal_brl(v_liq_in)
-            elif not emp.valor_liquidado or emp.valor_liquidado <= 0 or emp.valor_liquidado >= emp.valor_empenhado:
-                emp.valor_liquidado = (Decimal(emp.valor_empenhado or 0) / Decimal('2')).quantize(Decimal('0.01'))
         emp.save()
 
         return JsonResponse({

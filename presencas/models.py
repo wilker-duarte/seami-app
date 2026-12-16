@@ -1912,10 +1912,15 @@ class FaturaContrato(models.Model):
         verbose_name='Nº do Processo (Pagamento)'
     )
     numero_empenho = models.CharField(
-        max_length=120,
+        max_length=300,
         blank=True,
         default='',
-        verbose_name='Número do Empenho (Opcional)'
+        verbose_name='Número(s) do(s) Empenho(s)'
+    )
+    empenhos_vinculados = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name='Empenhos Vinculados (Múltiplos)'
     )
     valor = models.DecimalField(
         max_digits=14,
@@ -2035,6 +2040,12 @@ class EmpenhoContrato(models.Model):
         max_length=120,
         verbose_name='Número do Empenho'
     )
+    numero_processo = models.CharField(
+        max_length=120,
+        blank=True,
+        default='',
+        verbose_name='Nº do Processo (SEI)'
+    )
     tipo = models.CharField(
         max_length=20,
         choices=TipoEmpenhoContrato.choices,
@@ -2095,7 +2106,7 @@ class EmpenhoContrato(models.Model):
         ordering = ['competencia_inicio', 'id']
 
     def save(self, *args, **kwargs):
-        if self.status == StatusEmpenhoContrato.PAGO:
+        if self.status in (StatusEmpenhoContrato.PAGO, StatusEmpenhoContrato.PARCIAL):
             if not self.valor_liquidado or self.valor_liquidado <= 0:
                 self.valor_liquidado = self.valor_empenhado
             if not self.data_pagamento:

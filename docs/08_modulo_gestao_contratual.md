@@ -13,15 +13,20 @@ Seguindo o mesmo padrão visual da aba de Convênios, a listagem principal exibe
 * **Página de Detalhes (`/gestao-contratual/contratos/<id>/`)**: Aberta ao clicar em **Ver**, centraliza KPIs do contrato, alertas de pagamento, barra de progresso dinâmica multi-segmento (`Financeiro R$` / `Meses` com marcador de hoje), anexos e seções expansíveis de **Meses**, **Empenhos** e **Faturas**.
 * **Página de Criação / Edição (`/gestao-contratual/contratos/novo/` e `/gestao-contratual/contratos/<id>/editar/`)**: Formulário dedicado em página própria para cadastro/edição de dados contratuais, valores mensal/anual com máscara monetária (`Valor Mensal × 12`), múltiplos empenhos e anexos.
 
-### 1.2. Múltiplos Empenhos e Cronograma até o Final do Contrato (`EmpenhoContrato`)
-* **Adição Múltipla Simultânea**: Permite lançar vários empenhos de uma só vez (mensais ou anuais) para liquidar o valor de uma competência ou cobertura anual, com resumo em tempo real e botão para dividir o valor entre as linhas.
-* **Cronograma Mensal Completo**: Lista todos os meses até o término da vigência, identificando claramente meses já pagos (antes, no mês atual ou antecipados depois do mês atual), meses em aberto e o saldo **Já Pago (quanto já foi)** vs **Falta para Finalizar**.
+### 1.2. Múltiplos Empenhos Dinâmicos e Cronograma de Meses (`EmpenhoContrato`)
+* **Adição Múltipla e Puxada Automática do Processo**: Permite lançar vários empenhos de uma só vez (mensais ou anuais) puxando automaticamente o **Nº do Processo (SEI)** do contrato (editável), com sugestão de empenhos existentes ou criação de novos números.
+* **Cálculo 100% Dinâmico (`Já Pago`, `Falta` e `Situação`)**: Na tabela de empenhos, as colunas **Já Pago**, **Falta** e **Situação** são recalculadas automaticamente conforme as faturas pagas vinculadas a cada empenho. O sistema bloqueia a redução do valor de um empenho abaixo do montante já utilizado.
+* **Meses do Contrato (Modal Atualizada)**: Lista todos os meses até o término da vigência (pagos, parciais, antecipados e em alerta). Clicar em qualquer mês abre o formulário atualizado de **Fatura / NF** já preenchido com a competência e o saldo disponível do mês, exibindo as notas já registradas naquela competência (com atalho para edição) e acesso rápido para lançar empenho no mês.
 * **Alertas de Pagamento**: Destaca contratos com mês atual ou anterior em aberto na listagem, nos detalhes do contrato e no resumo do **Painel Geral**.
 
-### 1.3. Controle Mensal de Faturas (`FaturaContrato`) e Anexos em ZIP (`AnexoContrato`)
-* **Processo Individual por Pagamento (`numero_processo`)**: Cada fatura/pagamento possui seu próprio campo de Nº do Processo (SEI) dentro do mesmo contrato, exibido na tabela de faturas, no formulário de cadastro/edição e nas exportações.
-* **Soma Automática por Mês**: Notas fiscais/faturas pertencentes à mesma competência são agrupadas e somadas automaticamente até completar o valor mensal do contrato, exibindo o percentual liquidado e eventual saldo faltante.
-* **Situação com Alteração Rápida**: `Pendente / A Conferir`, `Atestada`, `Paga / Liquidada` e `Com Glosa / Divergência`.
+### 1.3. Controle Mensal de Faturas (`FaturaContrato`), Rateio Multi-Empenho e Validações Automáticas
+* **1 Nota Fiscal para 2 ou Mais Empenhos (`empenhos_vinculados`)**: Uma única fatura pode ser vinculada simultaneamente a vários empenhos (selecionando empenhos existentes com saldo disponível ou digitando novos números cadastrados automaticamente), contando com os atalhos **`🎯 Restante no último`** (preenche o último empenho com a diferença restante da nota) e **`⚖️ Dividir valor`**.
+* **Processo Individual por Pagamento (`numero_processo`)**: Puxado automaticamente do processo SEI do contrato ao abrir a modal de fatura, podendo ser editado quando o pagamento tramitar em processo próprio.
+* **Validações Financeiras Automáticas (Backend + Frontend)**:
+  * **Teto Mensal por Competência**: Impede lançar ou liquidar notas que ultrapassem o valor mensal devido na competência (faturas glosadas não consomem o teto).
+  * **Teto Global do Contrato**: Impede faturas ou soma de pagamentos superiores ao valor total do contrato.
+  * **Saldo Disponível do Empenho**: Impede alocar em um empenho existente mais do que o saldo restante disponível, bem como somar rateios acima do valor total da nota.
+* **Relação Mensal (Parcial ou Completo)**: Notas da mesma competência são agrupadas e comparadas automaticamente ao valor mensal devido, exibindo progresso, status **Parcial** / **Completo** e o selo **Limite do mês atingido** quando 100% do mês já foi lançado.
 * **Download de Todos os Anexos em ZIP (`/gestao-contratual/contratos/<id>/anexos/baixar-zip/`)**: Compacta em um único arquivo `.zip` todos os anexos diretos do contrato (`Anexos_Contrato/`) e todos os documentos/NFs das faturas vinculadas (`Faturas_NF/`), com tratamento automático de nomes duplicados.
 * **Exportação**: Relatórios consolidados em **PDF** e **Planilha CSV**.
 

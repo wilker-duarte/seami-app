@@ -1,4 +1,4 @@
-# 📚 Documentação Oficial do Sistema SEAMI (v2.9)
+# 📚 Documentação Oficial do Sistema SEAMI (v2.10)
 ## Acompanhamento e Gestão de Presença Infantil
 
 Bem-vindo à documentação técnica e operacional do **SEAMI (Sistema Educacional de Acompanhamento e Monitoramento Infantil)**. Este repositório de documentos detalha todos os fluxos de trabalho, regras de negócio, permissões de acesso por perfil e a integração entre os módulos do sistema.
@@ -16,7 +16,7 @@ Bem-vindo à documentação técnica e operacional do **SEAMI (Sistema Educacion
 | **[05. Módulo III: Enfermagem](05_modulo_enfermaria.md)** | `05_modulo_enfermaria.md` | Atendimento clínico infantil (acessível a qualquer usuário autenticado com vínculo direto ao autor do registro), controle de saída imediata, afastamentos e automações de prontuário. |
 | **[06. Módulo IV: Papelaria & Materiais](06_modulo_papelaria_e_materiais.md)** | `06_modulo_papelaria_e_materiais.md` | Gestão de estoque pedagógico, kits de materiais por sala, entregas individuais por aluno, auditoria de estoque e relatório oficial aos pais. |
 | **[07. Módulo V: Nutrição](07_modulo_nutricao.md)** | `07_modulo_nutricao.md` | Contagem diária de crianças nas 4 refeições (Colação, Almoço, Lanche e Jantar), calendário integrado aos feriados das chamadas e planilha mensal para conferência da Nota Fiscal. |
-| **[08. Módulo VI: Gestão Contratual](08_modulo_gestao_contratual.md)** | `08_modulo_gestao_contratual.md` | Lista enxuta de contratos, páginas dedicadas de detalhes e edição, empenhos múltiplos (mensais/anuais), alertas de pagamento, barra dinâmica, soma automática de notas por mês, download de anexos em ZIP e Convênios & Órgãos. |
+| **[08. Módulo VI: Gestão Contratual](08_modulo_gestao_contratual.md)** | `08_modulo_gestao_contratual.md` | Contratos com páginas dedicadas, empenhos com saldos dinâmicos (Já Pago/Falta/Situação), 1 nota para múltiplos empenhos, validação automática de teto mensal/contrato/empenhos, modal de Meses do Contrato, download de anexos em ZIP e Convênios & Órgãos. |
 
 ---
 
@@ -24,7 +24,7 @@ Bem-vindo à documentação técnica e operacional do **SEAMI (Sistema Educacion
 
 ```mermaid
 graph TD
-    A[Portal SEAMI v2.9] --> B[Painel Geral / Dashboard Inteligente]
+    A[Portal SEAMI v2.10] --> B[Painel Geral / Dashboard Inteligente]
     
     B --> C[Módulo I: Controle de Frequência]
     B --> D[Módulo II: Caderno de Registros]

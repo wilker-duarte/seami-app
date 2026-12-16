@@ -1202,6 +1202,33 @@ def dashboard_view(request):
     return render(request, 'core/dashboard.html', context)
 
 
+def _limpar_justificativa_falta(texto):
+    """
+    Remove prefixos automáticos entre colchetes gerados na sincronização da chamada
+    (ex: '[Falta Justificada - Matutino] Viagem' -> 'Viagem'), preservando somente a justificativa.
+    """
+    import re
+    if not texto:
+        return ''
+    partes_raw = str(texto).split('|')
+    partes_limpas = []
+    for p in partes_raw:
+        limpo = re.sub(r'^(?:\s*\[[^\]]+\]\s*[-:|–—]?\s*)+', '', p.strip()).strip()
+        if limpo:
+            partes_limpas.append(limpo)
+    if not partes_limpas:
+        return ''
+    # Deduplica partes idênticas (ex: mesmo motivo salvo nos turnos Matutino e Vespertino)
+    unicas = []
+    vistos = set()
+    for item in partes_limpas:
+        chave = item.lower()
+        if chave not in vistos:
+            vistos.add(chave)
+            unicas.append(item)
+    return ' | '.join(unicas)
+
+
 def _normalizar_texto_rel(texto):
     """Remove acentos e normaliza para minúsculas para buscas e classificações de relatório."""
     import unicodedata
@@ -1525,12 +1552,14 @@ def build_relatorios_context(request):
 
         # Busca dados adicionais do Caderno SEAMI (CID / Comprovante) se houver
         oc_extra = ocorrencias_caderno_map.get((reg.aluno_id, reg.data))
-        motivo_text = reg.observacao.strip() if reg.observacao else ''
+        motivo_text = _limpar_justificativa_falta(reg.observacao) if reg.observacao else ''
         cid_val = ''
         doc_val = None
         if oc_extra:
             if not motivo_text and oc_extra.motivo:
-                motivo_text = oc_extra.motivo.strip()
+                motivo_text = _limpar_justificativa_falta(oc_extra.motivo)
+            if not motivo_text and oc_extra.observacao:
+                motivo_text = _limpar_justificativa_falta(oc_extra.observacao)
             cid_val = oc_extra.cid or ''
             doc_val = oc_extra.documento
 

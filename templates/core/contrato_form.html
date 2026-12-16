@@ -272,6 +272,7 @@
             empenhos.push({
                 id: r.querySelector('.emp-row-id')?.value || '',
                 numero_empenho: num,
+                numero_processo: document.getElementById('contrato-sei').value.trim(),
                 tipo: r.querySelector('.emp-row-tipo')?.value || 'mensal',
                 competencia_inicio: r.querySelector('.emp-row-comp-ini')?.value || '',
                 competencia_fim: r.querySelector('.emp-row-comp-fim')?.value || '',

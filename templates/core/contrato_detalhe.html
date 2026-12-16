@@ -222,12 +222,12 @@
         <div id="gc-bar-meses" style="display: none;">
             <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; font-size: 12px;">
                 <span style="font-weight: 800; color: #047857;">{{ c.meses_pagos_count }} de {{ c.total_meses }} meses pagos ({{ c.pct_meses_pagos }}%)</span>
-                <span style="font-size: 11px; color: var(--text-secondary);">Clique em qualquer mês para lançar empenho(s)</span>
+                <span style="font-size: 11px; color: var(--text-secondary);">Clique em qualquer mês para lançar fatura ou gerenciar o mês</span>
             </div>
             <div style="display: grid; grid-template-columns: repeat({{ c.total_meses|default:12 }}, minmax(8px, 1fr)); gap: 4px; padding: 4px 0;">
                 {% for m in c.cronograma_meses %}
                 <button type="button"
-                    onclick='abrirModalEmpenho({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ m.ym }}", "{{ m.valor_falta_raw|escapejs }}")'
+                    onclick='abrirModalMesContrato({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ m.ym }}", "{{ m.mm_yyyy|escapejs }}", "{{ m.label|escapejs }}", "{{ m.valor_falta_lancar_raw|escapejs }}")'
                     class="gc-month-seg {% if m.status_mes == 'alerta_mes_atual' %}gc-pulse-alert{% endif %}"
                     title="{{ m.mm_yyyy }} — {{ m.status_mes_label }} | Pago: {{ m.valor_pago_fmt }} / {{ m.valor_previsto_fmt }}"
                     style="height: 24px; border-radius: 5px; border: none; cursor: pointer; transition: transform 0.15s ease;
@@ -258,10 +258,11 @@
                 <span style="font-size: 11.5px; color: var(--text-secondary); font-weight: 600;">Clique para expandir/recolher</span>
             </button>
             <div id="det-acc-meses" style="display: block; padding: 14px 18px; border-top: 1px solid var(--border-color);">
+                <div style="font-size: 11.5px; color: var(--text-secondary); margin-bottom: 10px;">Clique em qualquer mês abaixo para lançar a <strong>Fatura / NF</strong> da competência, editar notas já lançadas ou cadastrar empenho.</div>
                 <div style="display: flex; flex-wrap: wrap; gap: 7px;">
                     {% for m in c.cronograma_meses %}
                     <button type="button"
-                        onclick='abrirModalEmpenho({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ m.ym }}", "{{ m.valor_falta_raw|escapejs }}")'
+                        onclick='abrirModalMesContrato({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ m.ym }}", "{{ m.mm_yyyy|escapejs }}", "{{ m.label|escapejs }}", "{{ m.valor_falta_lancar_raw|escapejs }}")'
                         title="{{ m.mm_yyyy }} — {{ m.status_mes_label }} | Pago: {{ m.valor_pago_fmt }} / Previsto: {{ m.valor_previsto_fmt }}{% if m.empenhos_nums %} | Empenhos: {{ m.empenhos_nums|join:', ' }}{% endif %}"
                         style="padding: 6px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 700; cursor: pointer; display: inline-flex; flex-direction: column; align-items: center; min-width: 78px;
                         {% if m.status_mes == 'pago' %}background: #ecfdf5; color: #047857; border: 1.5px solid #6ee7b7;
@@ -271,7 +272,7 @@
                         {% elif m.status_mes == 'atrasado' %}background: #fff1f2; color: #be123c; border: 1.5px solid #fda4af;
                         {% else %}background: var(--bg-body); color: var(--text-secondary); border: 1px dashed var(--border-color);{% endif %}">
                         <span>{% if m.status_mes == 'pago' %}✅{% elif m.status_mes == 'pago_antecipado' %}💎{% elif m.status_mes == 'parcial' %}🌓{% elif m.status_mes == 'alerta_mes_atual' or m.status_mes == 'atrasado' %}🚨{% else %}🗓️{% endif %} {{ m.label }}</span>
-                        <span style="font-size: 9.5px; opacity: 0.9;">{% if m.posicao == 'atual' %}<strong>MÊS ATUAL</strong>{% elif m.status_mes == 'pago_antecipado' %}Antecipado{% elif m.status_mes == 'parcial' %}Parcial{% elif m.esta_pago %}Pago{% elif m.status_mes == 'atrasado' %}Não pago{% else %}Previsto{% endif %}</span>
+                        <span style="font-size: 9.5px; opacity: 0.9;">{% if m.posicao == 'atual' %}<strong>MÊS ATUAL</strong>{% elif m.status_mes == 'pago_antecipado' %}Antecipado{% elif m.status_mes == 'parcial' %}Parcial ({{ m.pct_pago_mes }}%){% elif m.esta_pago %}Pago{% elif m.status_mes == 'atrasado' %}Não pago{% else %}Previsto{% endif %}</span>
                     </button>
                     {% endfor %}
                 </div>
@@ -284,15 +285,22 @@
                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                     <span class="gc-acc-chevron">▸</span>
                     <span style="font-size: 13.5px; font-weight: 800; color: #5b21b6;">🏦 Empenhos do Contrato</span>
-                    <span style="font-size: 11px; font-weight: 700; background: #ede9fe; color: #6d28d9; border: 1px solid #ddd6fe; padding: 2px 9px; border-radius: 999px;">{{ c.total_empenhos }} empenho(s) &middot; {{ c.total_empenhado_fmt }}</span>
+                    <span style="font-size: 11px; font-weight: 700; background: #ede9fe; color: #6d28d9; border: 1px solid #ddd6fe; padding: 2px 9px; border-radius: 999px;">{{ c.total_empenhos }} empenho(s) &middot; {{ c.total_empenhado_fmt }} ({{ c.pct_empenhado_total }}% do contrato)</span>
                 </div>
                 <span style="font-size: 11.5px; color: var(--text-secondary); font-weight: 600;">Clique para expandir/recolher</span>
             </button>
             <div id="det-acc-empenhos" style="display: block; padding: 14px 18px; border-top: 1px solid var(--border-color);">
-                <div style="display: flex; justify-content: flex-end; margin-bottom: 10px;">
+                <!-- Resumo Dinâmico em Relação ao Todo do Contrato -->
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; padding: 10px 14px; border-radius: 8px; background: var(--bg-body); border: 1px solid var(--border-color);">
+                    <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap; font-size: 12px;">
+                        <span><strong style="color: var(--text-secondary);">Total Contrato:</strong> <strong style="color: var(--text-primary);">{{ c.valor_total_contrato_fmt }}</strong></span>
+                        <span><strong style="color: #6d28d9;">Empenhado:</strong> <strong style="color: #5b21b6;">{{ c.total_empenhado_fmt }}</strong> <span style="color: var(--text-secondary);">({{ c.pct_empenhado_total }}%)</span></span>
+                        <span><strong style="color: #047857;">Já Pago (Global):</strong> <strong style="color: #065f46;">{{ c.valor_ja_pago_fmt }}</strong> <span style="color: #047857;">({{ c.pct_executado }}%)</span></span>
+                        <span><strong style="color: #b45309;">Falta Pagar (Global):</strong> <strong style="color: #92400e;">{{ c.valor_falta_finalizar_fmt }}</strong></span>
+                    </div>
                     <button type="button" onclick='abrirModalEmpenho({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ today_ym }}", "{{ c.valor_mensal_raw|escapejs }}")'
                         style="padding: 6px 13px; border-radius: 7px; border: 1px dashed #8b5cf6; background: #f5f3ff; color: #6d28d9; font-size: 12px; font-weight: 700; cursor: pointer;">
-                        + Adicionar Empenho(s) Simultâneos
+                        + Adicionar Empenho(s)
                     </button>
                 </div>
                 {% if c.empenhos %}
@@ -301,6 +309,7 @@
                         <thead>
                             <tr style="background: var(--bg-body); border-bottom: 1px solid var(--border-color); color: var(--text-secondary); font-size: 11px; text-transform: uppercase;">
                                 <th style="padding: 8px 12px;">Nº Empenho</th>
+                                <th style="padding: 8px 12px;">Nº Processo</th>
                                 <th style="padding: 8px 12px;">Modalidade</th>
                                 <th style="padding: 8px 12px;">Competência / Período</th>
                                 <th style="padding: 8px 12px; text-align: right;">Valor Empenho</th>
@@ -318,26 +327,49 @@
                                     {% if emp.em_alerta %}<span style="margin-left: 4px; font-size: 10px; background: #fee2e2; color: #b91c1c; padding: 1px 6px; border-radius: 999px;">🚨 Alerta</span>{% endif %}
                                     {% if emp.observacao %}<div style="font-size: 11px; font-weight: 500; color: var(--text-secondary);">{{ emp.observacao }}</div>{% endif %}
                                 </td>
+                                <td style="padding: 9px 12px; font-size: 12px; font-weight: 600; color: #0f766e;">{{ emp.numero_processo|default:"-" }}</td>
                                 <td style="padding: 9px 12px;">
                                     <span style="padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; {% if emp.tipo == 'anual' %}background: #ede9fe; color: #6d28d9;{% else %}background: #eff6ff; color: #1d4ed8;{% endif %}">{{ emp.tipo_display }}</span>
                                 </td>
                                 <td style="padding: 9px 12px; font-weight: 700;">
                                     {{ emp.periodo_label }}
-                                    {% if emp.posicao_temporal == 'futuro' and emp.status == 'pago' %}<span style="font-size: 10.5px; color: #0369a1; margin-left: 4px;">(Antecipado)</span>{% endif %}
+                                    {% if emp.posicao_temporal == 'futuro' and emp.status != 'pendente' %}<span style="font-size: 10.5px; color: #0369a1; margin-left: 4px;">(Antecipado)</span>{% endif %}
                                 </td>
-                                <td style="padding: 9px 12px; text-align: right; font-weight: 700;">{{ emp.valor_empenhado_fmt }}</td>
-                                <td style="padding: 9px 12px; text-align: right; font-weight: 800; color: #047857;">{{ emp.valor_liquidado_fmt }}</td>
-                                <td style="padding: 9px 12px; text-align: right; font-weight: 800; color: {% if emp.valor_restante > 0 %}#b45309{% else %}#64748b{% endif %};">{{ emp.valor_restante_fmt }}</td>
+                                <td style="padding: 9px 12px; text-align: right; font-weight: 800;">
+                                    {{ emp.valor_empenhado_fmt }}
+                                    <div style="font-size: 10.5px; font-weight: 600; color: var(--text-secondary);">{{ emp.pct_do_contrato }}% do contrato</div>
+                                </td>
+                                <td style="padding: 9px 12px; text-align: right;">
+                                    <div style="font-weight: 800; color: #047857;">{{ emp.valor_liquidado_fmt }}</div>
+                                    <div style="font-size: 10.5px; font-weight: 600; color: var(--text-secondary);">
+                                        {{ emp.pct_utilizado }}% utilizado{% if emp.qtd_faturas_pagas > 0 %} · {{ emp.qtd_faturas_pagas }} NF{{ emp.qtd_faturas_pagas|pluralize:"s" }}{% endif %}
+                                    </div>
+                                    {% if emp.valor_pendente_faturas > 0 %}
+                                    <div style="font-size: 10px; font-weight: 600; color: #b45309;">+ {{ emp.valor_pendente_faturas_fmt }} em aberto</div>
+                                    {% endif %}
+                                </td>
+                                <td style="padding: 9px 12px; text-align: right;">
+                                    <div style="font-weight: 800; color: {% if emp.valor_restante > 0 %}#b45309{% else %}#64748b{% endif %};">{{ emp.valor_restante_fmt }}</div>
+                                    <div style="width: 72px; height: 5px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-left: auto; margin-top: 3px;" title="{{ emp.pct_utilizado }}% utilizado pelas faturas pagas">
+                                        <div style="width: {{ emp.pct_utilizado|unlocalize }}%; height: 100%; background: {% if emp.valor_excedente > 0 %}#dc2626{% elif emp.status == 'pago' %}#10b981{% elif emp.status == 'parcial' %}#f59e0b{% else %}#cbd5e1{% endif %}; border-radius: 999px;"></div>
+                                    </div>
+                                    {% if emp.valor_excedente > 0 %}
+                                    <div style="font-size: 10px; font-weight: 800; color: #dc2626; margin-top: 2px;">+{{ emp.valor_excedente_fmt }} exced.</div>
+                                    {% endif %}
+                                </td>
                                 <td style="padding: 9px 12px; text-align: center;">
-                                    <select onchange="alterarStatusEmpenho({{ emp.id }}, this.value)"
-                                        style="padding: 4px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; {% if emp.status == 'pago' %}background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7;{% elif emp.status == 'parcial' %}background: #fffbeb; color: #b45309; border: 1px solid #fcd34d;{% else %}background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;{% endif %}">
-                                        {% for ecode, elabel in status_empenho_choices %}
-                                        <option value="{{ ecode }}" {% if emp.status == ecode %}selected{% endif %}>{{ elabel }}</option>
-                                        {% endfor %}
-                                    </select>
+                                    {% if emp.valor_excedente > 0 %}
+                                    <span style="display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; background: #fef2f2; color: #b91c1c; border: 1px solid #fca5a5;" title="Faturas pagas ultrapassaram o valor deste empenho">⚠️ Excedido</span>
+                                    {% elif emp.status == 'pago' %}
+                                    <span style="display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7;" title="100% utilizado pelas faturas pagas">✅ Pago / Utilizado</span>
+                                    {% elif emp.status == 'parcial' %}
+                                    <span style="display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; background: #fffbeb; color: #b45309; border: 1px solid #fcd34d;" title="Calculado automaticamente com base nas faturas pagas">🌓 Pago Parcial ({{ emp.pct_utilizado }}%)</span>
+                                    {% else %}
+                                    <span style="display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;" title="Nenhuma fatura paga vinculada a este empenho ainda">⏳ Em Aberto</span>
+                                    {% endif %}
                                 </td>
                                 <td style="padding: 9px 12px; text-align: right; white-space: nowrap;">
-                                    <button type="button" onclick='editarEmpenho({{ c.id }}, "{{ c.numero_contrato|escapejs }}", {{ emp.id }}, "{{ emp.numero_empenho|escapejs }}", "{{ emp.tipo }}", "{{ emp.competencia_inicio }}", "{{ emp.competencia_fim }}", "{{ emp.valor_empenhado_raw|escapejs }}", "{{ emp.valor_liquidado_raw|escapejs }}", "{{ emp.status }}", "{{ emp.data_empenho_iso }}", "{{ emp.data_pagamento_iso }}", "{{ emp.observacao|escapejs }}")'
+                                    <button type="button" onclick='editarEmpenho({{ c.id }}, "{{ c.numero_contrato|escapejs }}", {{ emp.id }}, "{{ emp.numero_empenho|escapejs }}", "{{ emp.numero_processo|escapejs }}", "{{ emp.tipo }}", "{{ emp.competencia_inicio }}", "{{ emp.competencia_fim }}", "{{ emp.valor_empenhado_raw|escapejs }}", "{{ emp.valor_liquidado_fmt|escapejs }}", "{{ emp.valor_restante_fmt|escapejs }}", "{{ emp.status_display|escapejs }}", "{{ emp.data_empenho_iso }}", "{{ emp.observacao|escapejs }}")'
                                         style="padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary); font-size: 11.5px; font-weight: 700; cursor: pointer;">Editar</button>
                                     <button type="button" onclick='excluirEmpenho({{ emp.id }}, "{{ emp.numero_empenho|escapejs }}")'
                                         style="padding: 4px 8px; border-radius: 5px; border: 1px solid #fca5a5; background: #fff1f2; color: #b91c1c; font-size: 11.5px; cursor: pointer; margin-left: 3px;">✕</button>
@@ -353,19 +385,19 @@
             </div>
         </div>
 
-        <!-- 3. FATURAS / NOTAS FISCAIS (SOMA AUTOMÁTICA POR MÊS) -->
+        <!-- 3. FATURAS / NOTAS FISCAIS (RELAÇÃO COM VALOR MENSAL + MÚLTIPLOS EMPENHOS POR NOTA) -->
         <div style="border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-card); overflow: hidden; box-shadow: var(--shadow-sm);">
-            <button type="button" class="gc-acc-trigger" onclick="toggleAccordion('faturas', this)" aria-expanded="false">
+            <button type="button" class="gc-acc-trigger" onclick="toggleAccordion('faturas', this)" aria-expanded="true">
                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                     <span class="gc-acc-chevron">▸</span>
-                    <span style="font-size: 13.5px; font-weight: 800; color: #047857;">🧾 Faturas / Notas Fiscais (Soma Automática por Mês)</span>
+                    <span style="font-size: 13.5px; font-weight: 800; color: #047857;">🧾 Faturas / Notas Fiscais (Relação Mensal: Parcial ou Completo)</span>
                     <span style="font-size: 11px; font-weight: 700; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 2px 9px; border-radius: 999px;">{{ c.total_faturas }} nota(s) &middot; {{ c.faturas_pagas }} paga(s) &middot; {{ c.soma_faturas_fmt }}</span>
                 </div>
                 <span style="font-size: 11.5px; color: var(--text-secondary); font-weight: 600;">Clique para expandir/recolher</span>
             </button>
-            <div id="det-acc-faturas" style="display: none; padding: 14px 18px; border-top: 1px solid var(--border-color);">
+            <div id="det-acc-faturas" style="display: block; padding: 14px 18px; border-top: 1px solid var(--border-color);">
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;">
-                    <span style="font-size: 12px; color: var(--text-secondary);">Notas fiscais do mesmo mês somam automaticamente até completar o valor mensal (<strong>{{ c.valor_mensal_fmt }}</strong>).</span>
+                    <span style="font-size: 12px; color: var(--text-secondary);">Faturas pagas no mês são comparadas automaticamente ao valor mensal devido (<strong>{{ c.valor_mensal_fmt }}</strong>), indicando pagamento <strong>Parcial</strong> ou <strong>Completo</strong>. Uma única nota pode ser vinculada a 2 ou mais empenhos.</span>
                     <button type="button" onclick='abrirModalFatura({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ c.numero_empenho|escapejs }}", "{{ c.valor_mensal_raw|escapejs }}")'
                         style="padding: 6px 13px; border-radius: 7px; border: 1px solid #6ee7b7; background: #ecfdf5; color: #047857; font-size: 12px; font-weight: 700; cursor: pointer;">+ Nova Fatura / NF</button>
                 </div>
@@ -374,26 +406,27 @@
                 <div style="display: flex; flex-direction: column; gap: 12px;">
                     {% for grp in c.faturas_por_mes %}
                     <div style="border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden;">
-                        <div style="padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--border-color); background: {% if grp.mes_completo_pago %}rgba(16,185,129,0.06){% else %}rgba(245,158,11,0.06){% endif %};">
+                        <div style="padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--border-color); background: {% if grp.status_pagamento_mes == 'completo' %}rgba(16,185,129,0.08){% elif grp.status_pagamento_mes == 'parcial' %}rgba(245,158,11,0.08){% else %}rgba(100,116,139,0.06){% endif %};">
                             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                                 <span style="font-size: 13px; font-weight: 800; color: var(--text-primary);">📅 {{ grp.competencia_display }}</span>
                                 <span style="font-size: 11px; color: var(--text-secondary); font-weight: 700;">({{ grp.qtd_notas }} nota{{ grp.qtd_notas|pluralize:"s" }})</span>
-                                {% if grp.mes_completo_pago %}
-                                <span style="font-size: 11px; font-weight: 800; background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7; padding: 2px 9px; border-radius: 999px;">✅ Mês completo ({{ grp.soma_pago_fmt }})</span>
+                                {% if grp.status_pagamento_mes == 'completo' %}
+                                <span style="font-size: 11px; font-weight: 800; background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7; padding: 2px 9px; border-radius: 999px;">✅ Pago Completamente ({{ grp.pct_pago_mes }}% · {{ grp.soma_pago_fmt }} de {{ grp.valor_meta_mes_fmt }})</span>
+                                {% elif grp.status_pagamento_mes == 'parcial' %}
+                                <span style="font-size: 11px; font-weight: 800; background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; padding: 2px 9px; border-radius: 999px;">🌓 Pago Parcialmente ({{ grp.pct_pago_mes }}% · {{ grp.soma_pago_fmt }} de {{ grp.valor_meta_mes_fmt }} · Falta {{ grp.falta_pago_fmt }})</span>
                                 {% else %}
-                                <span style="font-size: 11px; font-weight: 800; background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; padding: 2px 9px; border-radius: 999px;">⏳ Lançado: {{ grp.soma_lancado_fmt }} · Pago: {{ grp.soma_pago_fmt }} · Falta {{ grp.falta_pago_fmt }} p/ {{ grp.valor_meta_mes_fmt }}</span>
+                                <span style="font-size: 11px; font-weight: 800; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 2px 9px; border-radius: 999px;">⏳ Em Aberto (R$ 0,00 pago de {{ grp.valor_meta_mes_fmt }} · Lançado: {{ grp.soma_lancado_fmt }})</span>
                                 {% endif %}
                             </div>
                             <div style="display: flex; align-items: center; gap: 8px;">
-                                <div style="width: 95px; height: 7px; background: #e2e8f0; border-radius: 999px; overflow: hidden;">
-                                    <div style="width: {{ grp.pct_pago_mes|unlocalize }}%; height: 100%; background: {% if grp.mes_completo_pago %}#10b981{% else %}#f59e0b{% endif %}; border-radius: 999px;"></div>
+                                <div style="width: 105px; height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden;" title="{{ grp.pct_pago_mes }}% do valor mensal pago">
+                                    <div style="width: {{ grp.pct_pago_mes|unlocalize }}%; height: 100%; background: {% if grp.status_pagamento_mes == 'completo' %}#10b981{% elif grp.status_pagamento_mes == 'parcial' %}#f59e0b{% else %}#ef4444{% endif %}; border-radius: 999px;"></div>
                                 </div>
                                 {% if not grp.mes_completo_lancado %}
                                 <button type="button" onclick='abrirModalFatura({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ c.numero_empenho|escapejs }}", "{{ grp.falta_lancar_raw|escapejs }}", "{{ grp.competencia_input|escapejs }}")'
                                     style="padding: 4px 9px; border-radius: 6px; border: 1px dashed #059669; background: #ecfdf5; color: #047857; font-size: 11px; font-weight: 700; cursor: pointer;">+ Completar ({{ grp.falta_lancar_fmt }})</button>
                                 {% else %}
-                                <button type="button" onclick='abrirModalFatura({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ c.numero_empenho|escapejs }}", "0,00", "{{ grp.competencia_input|escapejs }}")'
-                                    style="padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-secondary); font-size: 11px; font-weight: 700; cursor: pointer;">+ Nota</button>
+                                <span style="padding: 4px 9px; border-radius: 6px; border: 1px solid #a7f3d0; background: #ecfdf5; color: #047857; font-size: 11px; font-weight: 700;" title="Valor mensal integral já lançado para esta competência">✅ Limite do mês atingido</span>
                                 {% endif %}
                             </div>
                         </div>
@@ -403,8 +436,8 @@
                                     <tr style="background: var(--bg-body); border-bottom: 1px solid var(--border-color); color: var(--text-secondary); font-size: 10.5px; text-transform: uppercase;">
                                         <th style="padding: 7px 12px;">Nº Fatura / NF</th>
                                         <th style="padding: 7px 12px;">Nº Processo (Pagamento)</th>
-                                        <th style="padding: 7px 12px;">Nº Empenho</th>
-                                        <th style="padding: 7px 12px; text-align: right;">Valor (R$)</th>
+                                        <th style="padding: 7px 12px;">Empenho(s) Vinculado(s)</th>
+                                        <th style="padding: 7px 12px; text-align: right;">Valor (% do Mês)</th>
                                         <th style="padding: 7px 12px; text-align: center;">Emissão / Venc.</th>
                                         <th style="padding: 7px 12px; text-align: center;">Situação</th>
                                         <th style="padding: 7px 12px; text-align: right;">Ações</th>
@@ -418,8 +451,24 @@
                                             {% if fat.documento_url %}<a href="{{ fat.documento_url }}" target="_blank" style="margin-left: 5px; font-size: 11px; color: #0284c7; text-decoration: none;">📎 NF</a>{% endif %}
                                         </td>
                                         <td style="padding: 8px 12px; font-weight: 600; color: #0f766e;">{{ fat.numero_processo|default:"-" }}</td>
-                                        <td style="padding: 8px 12px; color: var(--text-secondary);">{{ fat.numero_empenho|default:"-" }}</td>
-                                        <td style="padding: 8px 12px; text-align: right; font-weight: 800;">{{ fat.valor_fmt }}</td>
+                                        <td style="padding: 8px 12px;">
+                                            {% if fat.empenhos_vinculados %}
+                                            <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                                                {% for ev in fat.empenhos_vinculados %}
+                                                <span style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 5px; background: #f5f3ff; border: 1px solid #ddd6fe; color: #5b21b6; font-size: 11px; font-weight: 700;">
+                                                    <span>🏦 {{ ev.numero_empenho }}</span>
+                                                    {% if ev.valor_fmt %}<span style="color: #6d28d9; font-weight: 600;">({{ ev.valor_fmt }})</span>{% endif %}
+                                                </span>
+                                                {% endfor %}
+                                            </div>
+                                            {% else %}
+                                            <span style="color: var(--text-secondary);">{{ fat.numero_empenho|default:"-" }}</span>
+                                            {% endif %}
+                                        </td>
+                                        <td style="padding: 8px 12px; text-align: right;">
+                                            <div style="font-weight: 800; color: var(--text-primary);">{{ fat.valor_fmt }}</div>
+                                            <div style="font-size: 10.5px; font-weight: 700; color: {% if fat.pct_do_mes >= 99 %}#047857{% else %}#b45309{% endif %};">{{ fat.pct_do_mes }}% do mês</div>
+                                        </td>
                                         <td style="padding: 8px 12px; text-align: center; font-size: 11.5px; color: var(--text-secondary);">{{ fat.data_emissao|default:"-" }}{% if fat.data_vencimento %} / {{ fat.data_vencimento }}{% endif %}</td>
                                         <td style="padding: 8px 12px; text-align: center;">
                                             <select onchange="alterarStatusFatura({{ fat.id }}, this.value)"
@@ -430,7 +479,7 @@
                                             </select>
                                         </td>
                                         <td style="padding: 8px 12px; text-align: right; white-space: nowrap;">
-                                            <button type="button" onclick='editarFatura({{ c.id }}, "{{ c.numero_contrato|escapejs }}", {{ fat.id }}, "{{ fat.competencia|escapejs }}", "{{ fat.numero_fatura|escapejs }}", "{{ fat.numero_processo|escapejs }}", "{{ fat.numero_empenho|escapejs }}", "{{ fat.valor_raw|escapejs }}", "{{ fat.data_emissao_iso }}", "{{ fat.data_vencimento_iso }}", "{{ fat.data_pagamento_iso }}", "{{ fat.status }}", "{{ fat.observacao|escapejs }}")'
+                                            <button type="button" onclick='editarFaturaPorId({{ fat.id }})'
                                                 style="padding: 3px 8px; border-radius: 5px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary); font-size: 11px; font-weight: 700; cursor: pointer;">Editar</button>
                                             <button type="button" onclick='excluirFatura({{ fat.id }}, "{{ fat.numero_fatura|escapejs }}")'
                                                 style="padding: 3px 7px; border-radius: 5px; border: 1px solid #fca5a5; background: #fff1f2; color: #b91c1c; font-size: 11px; cursor: pointer; margin-left: 3px;">✕</button>
@@ -474,21 +523,33 @@
 
             <div id="empenho-modo-lote" style="display: flex; flex-direction: column; gap: 10px;">
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 8px; padding: 10px 12px;">
-                    <div style="font-size: 12px; color: #5b21b6; font-weight: 700;">⚡ Adição Múltipla Simultânea — lance quantos empenhos quiser de uma vez</div>
+                    <div style="font-size: 12px; color: #5b21b6; font-weight: 700;">⚡ Adição Múltipla — selecione um empenho existente ou informe um novo nº</div>
                     <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                         <button type="button" onclick="dividirValorEntreLinhasEmpenho()" style="padding: 5px 10px; border-radius: 6px; border: 1px solid #c4b5fd; background: #ffffff; color: #6d28d9; font-size: 11.5px; font-weight: 700; cursor: pointer;">⚖️ Dividir valor entre linhas</button>
                         <button type="button" onclick="adicionarLinhaLoteEmpenho()" style="padding: 5px 11px; border-radius: 6px; border: none; background: #7c3aed; color: #ffffff; font-size: 11.5px; font-weight: 700; cursor: pointer;">+ Adicionar outro empenho</button>
                     </div>
                 </div>
-                <div style="display: grid; grid-template-columns: 1.25fr 0.85fr 0.95fr 0.95fr 0.95fr 0.95fr 32px; gap: 6px; padding: 6px 8px; background: var(--bg-body); border: 1px solid var(--border-color); border-radius: 7px; font-size: 10.5px; font-weight: 800; color: var(--text-secondary); text-transform: uppercase;">
-                    <div>Nº Empenho *</div><div>Modalidade</div><div>Mês Início</div><div>Mês Fim (Anual)</div><div>Valor (R$) *</div><div>Situação</div><div></div>
+                <div>
+                    <label style="display: block; font-size: 12px; font-weight: 700; color: #0f766e; margin-bottom: 5px;">📁 Nº do Processo</label>
+                    <input type="text" id="empenho-lote-processo" placeholder="Ex: 25000.012345/2026-00" style="width: 100%; padding: 8px 11px; border-radius: 7px; border: 1px solid #99f6e4; background: var(--bg-input); font-size: 12.5px; font-weight: 600; color: var(--text-primary); box-sizing: border-box;">
+                </div>
+                <datalist id="datalist-empenhos-contrato">
+                    {% for eo in c.empenhos_opcoes %}
+                    <option value="{{ eo.numero_empenho }}">{{ eo.label }}</option>
+                    {% endfor %}
+                </datalist>
+                <div style="display: grid; grid-template-columns: 1.35fr 0.9fr 1fr 1fr 1.05fr 32px; gap: 6px; padding: 6px 8px; background: var(--bg-body); border: 1px solid var(--border-color); border-radius: 7px; font-size: 10.5px; font-weight: 800; color: var(--text-secondary); text-transform: uppercase;">
+                    <div>Nº Empenho *</div><div>Modalidade</div><div>Mês Início</div><div>Mês Fim (Anual)</div><div>Valor (R$) *</div><div></div>
                 </div>
                 <div id="empenho-lote-linhas" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                <div style="font-size: 11.5px; color: #5b21b6; background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 7px; padding: 7px 11px;">
+                    💡 <strong>Automático:</strong> As colunas <strong>Já Pago</strong>, <strong>Falta</strong> e <strong>Situação</strong> de cada empenho são atualizadas dinamicamente conforme as faturas pagas vinculadas a ele.
+                </div>
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 14px; border-radius: 8px; background: var(--bg-body); border: 1px solid var(--border-color); font-size: 12.5px;">
                     <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
                         <span><strong>Linhas:</strong> <span id="lote-qtd-linhas" style="font-weight: 800; color: #6d28d9;">1</span></span>
                         <span><strong>Soma:</strong> <span id="lote-soma-total" style="font-weight: 800; color: #047857;">R$ 0,00</span></span>
-                        <span><strong>Referência:</strong> <span id="lote-meta-ref" style="font-weight: 700;">R$ 0,00</span></span>
+                        <span><strong>Total do Contrato:</strong> <span id="lote-meta-ref" style="font-weight: 700;">{{ c.valor_total_contrato_fmt }}</span></span>
                     </div>
                     <span id="lote-diferenca-badge" style="font-size: 11.5px; font-weight: 800; padding: 2px 9px; border-radius: 999px; background: #eff6ff; color: #1d4ed8;">—</span>
                 </div>
@@ -498,16 +559,20 @@
                 <div style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 12px;">
                     <div>
                         <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Nº do Empenho *</label>
-                        <input type="text" id="empenho-numero" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13px; color: var(--text-primary); box-sizing: border-box;">
+                        <input type="text" id="empenho-numero" list="datalist-empenhos-contrato" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13px; color: var(--text-primary); box-sizing: border-box;">
                     </div>
+                    <div>
+                        <label style="display: block; font-size: 12.5px; font-weight: 700; color: #0f766e; margin-bottom: 6px;">Nº do Processo (SEI)</label>
+                        <input type="text" id="empenho-processo" placeholder="Ex: 25000.012345/2026-00" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid #99f6e4; background: var(--bg-input); font-size: 13px; color: var(--text-primary); box-sizing: border-box;">
+                    </div>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
                     <div>
                         <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Modalidade *</label>
                         <select id="empenho-tipo" onchange="toggleCamposTipoEmpenho()" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13px; font-weight: 700; color: var(--text-primary); box-sizing: border-box;">
                             {% for tcode, tlabel in tipo_empenho_choices %}<option value="{{ tcode }}">{{ tlabel }}</option>{% endfor %}
                         </select>
                     </div>
-                </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                     <div>
                         <label id="empenho-comp-ini-label" style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Mês de Competência *</label>
                         <input type="month" id="empenho-comp-inicio" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13px; color: var(--text-primary); box-sizing: border-box;">
@@ -517,32 +582,17 @@
                         <input type="month" id="empenho-comp-fim" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13px; color: var(--text-primary); box-sizing: border-box;">
                     </div>
                 </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
-                    <div>
-                        <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Valor do Empenho (R$) *</label>
-                        <input type="text" id="empenho-valor" inputmode="numeric" oninput="formatarInputMoedaBRL(this); sincronizarValorLiquidadoEmpenho();" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13.5px; font-weight: 700; color: var(--text-primary); box-sizing: border-box;">
-                    </div>
-                    <div>
-                        <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Situação</label>
-                        <select id="empenho-status" onchange="sincronizarValorLiquidadoEmpenho()" style="width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 12.5px; font-weight: 700; color: var(--text-primary); box-sizing: border-box;">
-                            {% for ecode, elabel in status_empenho_choices %}<option value="{{ ecode }}">{{ elabel }}</option>{% endfor %}
-                        </select>
-                    </div>
-                    <div>
-                        <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Valor Já Pago (R$)</label>
-                        <input type="text" id="empenho-valor-liquidado" inputmode="numeric" oninput="formatarInputMoedaBRL(this);" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13.5px; font-weight: 700; color: #047857; box-sizing: border-box;">
-                    </div>
-                </div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                     <div>
-                        <label style="display: block; font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Data do Empenho</label>
-                        <input type="date" id="empenho-data-empenho" style="width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 12.5px; color: var(--text-primary); box-sizing: border-box;">
+                        <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Valor do Empenho (R$) *</label>
+                        <input type="text" id="empenho-valor" inputmode="numeric" oninput="formatarInputMoedaBRL(this); atualizarPreviewEmpenhoEdicao();" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13.5px; font-weight: 700; color: var(--text-primary); box-sizing: border-box;">
                     </div>
                     <div>
-                        <label style="display: block; font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Data do Pagamento</label>
-                        <input type="date" id="empenho-data-pagamento" style="width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 12.5px; color: var(--text-primary); box-sizing: border-box;">
+                        <label style="display: block; font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Data do Empenho</label>
+                        <input type="date" id="empenho-data-empenho" style="width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 12.5px; color: var(--text-primary); box-sizing: border-box;">
                     </div>
                 </div>
+                <div id="empenho-edicao-relacao-badge" style="padding: 9px 12px; border-radius: 8px; background: #ecfdf5; border: 1px solid #a7f3d0; font-size: 12px; font-weight: 700; color: #065f46;"></div>
                 <div>
                     <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Observação</label>
                     <textarea id="empenho-observacao" rows="2" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13px; color: var(--text-primary); resize: vertical; box-sizing: border-box;"></textarea>
@@ -574,10 +624,13 @@
             <input type="hidden" id="fatura-contrato-id" value="{{ c.id }}">
             <input type="hidden" id="fatura-id" value="">
 
+            <!-- Contexto do Mês do Contrato (faturas existentes na competência + atalho para Empenho) -->
+            <div id="fatura-mes-contexto" style="display: none; padding: 10px 12px; border-radius: 8px; background: #f8fafc; border: 1px solid var(--border-color); flex-direction: column; gap: 8px;"></div>
+
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                 <div>
                     <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Competência (MM/AAAA) *</label>
-                    <input type="text" id="fatura-competencia" required placeholder="Ex: 12/2026" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13px; color: var(--text-primary); box-sizing: border-box;">
+                    <input type="text" id="fatura-competencia" required placeholder="Ex: 12/2026" oninput="atualizarPreviewMensalFatura()" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13px; color: var(--text-primary); box-sizing: border-box;">
                 </div>
                 <div>
                     <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Nº da Fatura / Nota Fiscal *</label>
@@ -586,27 +639,46 @@
             </div>
 
             <div>
-                <label style="display: block; font-size: 12.5px; font-weight: 700; color: #0f766e; margin-bottom: 6px;">Nº do Processo de Pagamento</label>
+                <label style="display: block; font-size: 12.5px; font-weight: 700; color: #0f766e; margin-bottom: 6px;">📁 Nº do Processo de Pagamento (puxado do contrato — editável)</label>
                 <input type="text" id="fatura-processo" placeholder="Ex: 25000.098765/2026-42" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid #99f6e4; background: var(--bg-input); font-size: 13px; font-weight: 600; color: var(--text-primary); box-sizing: border-box;">
-                <span style="font-size: 11px; color: var(--text-secondary); margin-top: 3px; display: block;">Cada pagamento/fatura pode possuir seu próprio nº de processo dentro do contrato nº {{ c.numero_contrato }}.</span>
+                <span style="font-size: 11px; color: var(--text-secondary); margin-top: 3px; display: block;">Preenchido automaticamente com o processo do contrato nº {{ c.numero_contrato }}; altere se este pagamento possuir processo próprio.</span>
             </div>
 
-            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                 <div>
-                    <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Valor (R$) *</label>
-                    <input type="text" id="fatura-valor" inputmode="numeric" required placeholder="0,00" oninput="formatarInputMoedaBRL(this);" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13.5px; font-weight: 700; color: var(--text-primary); box-sizing: border-box;">
-                </div>
-                <div>
-                    <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Nº Empenho</label>
-                    <input type="text" id="fatura-empenho" placeholder="2026NE..." style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13px; color: var(--text-primary); box-sizing: border-box;">
+                    <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Valor Total da Nota (R$) *</label>
+                    <input type="text" id="fatura-valor" inputmode="numeric" required placeholder="0,00" oninput="formatarInputMoedaBRL(this); atualizarPreviewMensalFatura();" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13.5px; font-weight: 700; color: var(--text-primary); box-sizing: border-box;">
                 </div>
                 <div>
                     <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Situação</label>
-                    <select id="fatura-status" style="width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 12.5px; font-weight: 700; color: var(--text-primary); box-sizing: border-box;">
+                    <select id="fatura-status" onchange="atualizarPreviewMensalFatura()" style="width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 12.5px; font-weight: 700; color: var(--text-primary); box-sizing: border-box;">
                         {% for fcode, flabel in status_fatura_choices %}<option value="{{ fcode }}">{{ flabel }}</option>{% endfor %}
                     </select>
                 </div>
             </div>
+
+            <!-- Preview Dinâmico: Relação com o Valor Mensal -->
+            <div id="fatura-preview-mensal" style="padding: 9px 12px; border-radius: 8px; background: #ecfdf5; border: 1px solid #a7f3d0; font-size: 12px; font-weight: 700; color: #065f46;"></div>
+
+            <!-- Vínculo com 1, 2 ou mais Empenhos (existentes ou novos) -->
+            <div style="border: 1px solid #ddd6fe; background: #faf5ff; border-radius: 9px; padding: 11px 12px; display: flex; flex-direction: column; gap: 8px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+                    <span style="font-size: 12px; font-weight: 800; color: #5b21b6;">🏦 Empenho(s) desta Nota (1 nota para 1, 2 ou mais empenhos)</span>
+                    <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                        <button type="button" id="btn-fatura-restante-ultimo" onclick="preencherRestanteUltimoEmpenho()" title="Preenche o último empenho com o valor restante da nota (Valor Total - soma dos anteriores)" style="padding: 4px 8px; border-radius: 6px; border: 1px solid #6ee7b7; background: #ecfdf5; color: #047857; font-size: 11px; font-weight: 700; cursor: pointer;">🎯 Restante no último</button>
+                        <button type="button" onclick="dividirValorNotaEntreEmpenhos()" style="padding: 4px 8px; border-radius: 6px; border: 1px solid #c4b5fd; background: #ffffff; color: #6d28d9; font-size: 11px; font-weight: 700; cursor: pointer;">⚖️ Dividir valor</button>
+                        <button type="button" onclick="adicionarLinhaEmpenhoFatura()" style="padding: 4px 9px; border-radius: 6px; border: none; background: #7c3aed; color: #ffffff; font-size: 11px; font-weight: 700; cursor: pointer;">+ Outro empenho</button>
+                    </div>
+                </div>
+                <div id="fatura-empenhos-container" style="display: flex; flex-direction: column; gap: 6px;"></div>
+                <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: #5b21b6; font-weight: 600; cursor: pointer; margin-top: 2px;">
+                    <input type="checkbox" id="fatura-cadastrar-novos-empenhos" checked style="accent-color: #7c3aed; cursor: pointer;">
+                    <span>Cadastrar automaticamente novo(s) nº(s) de empenho digitado(s) na lista de Empenhos do Contrato</span>
+                </label>
+            </div>
+
+            <!-- Alerta de Validação de Limites (Saldo do Empenho / Valor Total do Contrato) -->
+            <div id="fatura-validacao-alerta" style="display: none; padding: 10px 12px; border-radius: 8px; background: #fef2f2; border: 1.5px solid #fca5a5; color: #991b1b; font-size: 12px; font-weight: 700; line-height: 1.45;"></div>
 
             <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
                 <div>
@@ -743,41 +815,52 @@
         }
     }
 
-    // Empenhos (adição múltipla simultânea + edição individual)
+    // Dados estruturados do contrato para seleção dinâmica de empenhos, processo e relação mensal
+    const CONTRATO_PROCESSO_SEI = "{{ c.numero_processo_sei|escapejs }}";
+    const CONTRATO_VALOR_MENSAL = Number("{{ c.valor_meta_mensal|default:c.valor_mensal|unlocalize }}") || 0;
+    const CONTRATO_VALOR_TOTAL = Number("{{ c.valor_total_contrato|unlocalize }}") || 0;
+    const CONTRATO_EMPENHOS_OPCOES = JSON.parse('{{ c.empenhos_opcoes_json|default:"[]"|escapejs }}' || '[]');
+    const CONTRATO_FATURAS_LIST = JSON.parse('{{ c.faturas_json|default:"[]"|escapejs }}' || '[]');
+    const CONTRATO_FATURAS_MES = JSON.parse('{{ c.faturas_por_mes_json|default:"[]"|escapejs }}' || '[]');
+
+    // Empenhos (adição múltipla simultânea + edição individual com relação dinâmica ao contrato)
     let _empenhoLoteCompPadrao = '{{ today_ym }}';
     function toggleCamposTipoEmpenho() {
         const isAnual = document.getElementById('empenho-tipo').value === 'anual';
         document.getElementById('empenho-comp-fim-group').style.display = isAnual ? 'block' : 'none';
         document.getElementById('empenho-comp-ini-label').innerText = isAnual ? 'Mês Início da Cobertura *' : 'Mês de Competência *';
     }
-    function sincronizarValorLiquidadoEmpenho() {
-        const st = document.getElementById('empenho-status').value;
-        const valEl = document.getElementById('empenho-valor');
-        const liqEl = document.getElementById('empenho-valor-liquidado');
-        if (st === 'pago') {
-            liqEl.value = valEl.value;
-            const dt = document.getElementById('empenho-data-pagamento');
-            if (dt && !dt.value) dt.value = '{{ today }}';
-        } else if (st === 'pendente') {
-            liqEl.value = '0,00';
-        }
+    let _empenhoEdicaoInfoDin = { jaPago: 'R$ 0,00', falta: 'R$ 0,00', situacao: 'Em Aberto (0%)' };
+    function atualizarPreviewEmpenhoEdicao() {
+        const val = parseBrNumber(document.getElementById('empenho-valor')?.value || '0');
+        const badge = document.getElementById('empenho-edicao-relacao-badge');
+        if (!badge) return;
+        const jaPagoNum = parseBrNumber(_empenhoEdicaoInfoDin.jaPago);
+        const faltaDin = Math.max(0, val - jaPagoNum);
+        const pct = val > 0 ? Math.min(100, (jaPagoNum / val) * 100) : 0;
+        badge.innerHTML = `📊 <strong>Cálculo Dinâmico (via Faturas Pagas):</strong> Já Pago: <strong>${_empenhoEdicaoInfoDin.jaPago}</strong> (${pct.toFixed(1).replace('.', ',')}%) &middot; Falta: <strong>R$ ${formatarNumeroBRL(faltaDin)}</strong> &middot; Situação: <strong>${_empenhoEdicaoInfoDin.situacao}</strong>`;
     }
     function atualizarResumoLoteEmpenho() {
         const rows = document.querySelectorAll('#empenho-lote-linhas .lote-emp-row');
         let soma = 0;
         rows.forEach(r => soma += parseBrNumber(r.querySelector('.lote-emp-val')?.value || '0'));
-        const meta = parseFloat(document.getElementById('empenho-meta-valor')?.value || '0') || 0;
         document.getElementById('lote-qtd-linhas').textContent = String(rows.length);
         document.getElementById('lote-soma-total').textContent = `R$ ${formatarNumeroBRL(soma)}`;
-        document.getElementById('lote-meta-ref').textContent = `R$ ${formatarNumeroBRL(meta)}`;
         const diffBadge = document.getElementById('lote-diferenca-badge');
-        if (meta <= 0) {
+        if (CONTRATO_VALOR_TOTAL <= 0) {
             diffBadge.textContent = `${rows.length} empenho(s)`;
         } else {
-            const diff = meta - soma;
-            if (Math.abs(diff) < 0.01) { diffBadge.textContent = '✅ Completa 100% da referência'; diffBadge.style.background = '#ecfdf5'; diffBadge.style.color = '#047857'; }
-            else if (diff > 0) { diffBadge.textContent = `⏳ Falta R$ ${formatarNumeroBRL(diff)}`; diffBadge.style.background = '#fffbeb'; diffBadge.style.color = '#b45309'; }
-            else { diffBadge.textContent = `➕ R$ ${formatarNumeroBRL(Math.abs(diff))} acima`; diffBadge.style.background = '#e0f2fe'; diffBadge.style.color = '#0369a1'; }
+            const pct = Math.min(100, (soma / CONTRATO_VALOR_TOTAL) * 100);
+            const diff = Math.max(0, CONTRATO_VALOR_TOTAL - soma);
+            if (soma >= CONTRATO_VALOR_TOTAL * 0.99) {
+                diffBadge.textContent = '✅ Cobre 100% do contrato';
+                diffBadge.style.background = '#ecfdf5';
+                diffBadge.style.color = '#047857';
+            } else {
+                diffBadge.textContent = `🌓 Parcial (${pct.toFixed(1).replace('.', ',')}% do contrato · Falta R$ ${formatarNumeroBRL(diff)})`;
+                diffBadge.style.background = '#fffbeb';
+                diffBadge.style.color = '#b45309';
+            }
         }
     }
     function adicionarLinhaLoteEmpenho(preset = {}) {
@@ -793,18 +876,15 @@
         const compIni = preset.compIni || _empenhoLoteCompPadrao || '{{ today_ym }}';
         const row = document.createElement('div');
         row.className = 'lote-emp-row';
-        row.style.cssText = 'display: grid; grid-template-columns: 1.25fr 0.85fr 0.95fr 0.95fr 0.95fr 0.95fr 32px; gap: 6px; align-items: center; padding: 8px; background: var(--bg-body); border: 1px solid var(--border-color); border-radius: 8px;';
+        row.style.cssText = 'display: grid; grid-template-columns: 1.35fr 0.9fr 1fr 1fr 1.05fr 32px; gap: 6px; align-items: center; padding: 8px; background: var(--bg-body); border: 1px solid var(--border-color); border-radius: 8px;';
         row.innerHTML = `
-            <input type="text" class="lote-emp-num" placeholder="Ex: 2026NE000..." style="width: 100%; padding: 7px 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); font-size: 12px; color: var(--text-primary); box-sizing: border-box;">
+            <input type="text" class="lote-emp-num" list="datalist-empenhos-contrato" placeholder="Selecione ou digite novo..." style="width: 100%; padding: 7px 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); font-size: 12px; color: var(--text-primary); box-sizing: border-box;">
             <select class="lote-emp-tipo" onchange="const f=this.closest('.lote-emp-row').querySelector('.lote-emp-comp-fim'); if(f) f.disabled=(this.value!=='anual');" style="width: 100%; padding: 7px 6px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); font-size: 11.5px; font-weight: 700; color: var(--text-primary); box-sizing: border-box;">
                 <option value="mensal">Mensal</option><option value="anual">Anual</option>
             </select>
             <input type="month" class="lote-emp-comp-ini" value="${compIni}" style="width: 100%; padding: 6px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); font-size: 11.5px; color: var(--text-primary); box-sizing: border-box;">
             <input type="month" class="lote-emp-comp-fim" value="" disabled style="width: 100%; padding: 6px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); font-size: 11.5px; color: var(--text-primary); box-sizing: border-box;">
             <input type="text" class="lote-emp-val" value="${valorInicial}" inputmode="numeric" placeholder="0,00" oninput="formatarInputMoedaBRL(this); atualizarResumoLoteEmpenho();" style="width: 100%; padding: 7px 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); font-size: 12px; font-weight: 700; color: var(--text-primary); box-sizing: border-box;">
-            <select class="lote-emp-status" style="width: 100%; padding: 7px 6px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); font-size: 11.5px; font-weight: 700; color: var(--text-primary); box-sizing: border-box;">
-                <option value="pendente">Em Aberto</option><option value="parcial">Parcial</option><option value="pago">Pago</option>
-            </select>
             <button type="button" onclick="this.closest('.lote-emp-row').remove(); atualizarResumoLoteEmpenho();" style="width: 30px; height: 30px; border-radius: 6px; border: 1px solid #fca5a5; background: #fff1f2; color: #b91c1c; font-weight: 700; cursor: pointer;">&times;</button>
         `;
         container.appendChild(row);
@@ -833,14 +913,20 @@
         document.getElementById('empenho-contrato-id').value = contratoId;
         document.getElementById('empenho-id').value = '';
         document.getElementById('empenho-meta-valor').value = String(metaNum || 0);
+        document.getElementById('empenho-lote-processo').value = CONTRATO_PROCESSO_SEI || '';
         document.getElementById('empenho-modo-lote').style.display = 'flex';
         document.getElementById('empenho-modo-edicao').style.display = 'none';
         document.getElementById('empenho-lote-linhas').innerHTML = '';
         adicionarLinhaLoteEmpenho({ compIni: _empenhoLoteCompPadrao, valor: metaNum > 0 ? formatarNumeroBRL(metaNum) : '' });
         document.getElementById('modal-empenho-form').style.display = 'flex';
     }
-    function editarEmpenho(contratoId, numContrato, empId, numEmp, tipo, compIni, compFim, valEmp, valLiq, status, dtEmp, dtPag, obs) {
-        document.getElementById('modal-empenho-box').style.maxWidth = '580px';
+    function editarEmpenho(contratoId, numContrato, empId, numEmp, numProc, tipo, compIni, compFim, valEmp, jaPagoFmt, faltaFmt, situacaoDisplay, dtEmp, obs) {
+        _empenhoEdicaoInfoDin = {
+            jaPago: jaPagoFmt || 'R$ 0,00',
+            falta: faltaFmt || 'R$ 0,00',
+            situacao: situacaoDisplay || 'Em Aberto (0%)',
+        };
+        document.getElementById('modal-empenho-box').style.maxWidth = '600px';
         document.getElementById('modal-empenho-title').innerText = `Editar Empenho ${numEmp}`;
         document.getElementById('btn-submit-empenho-text').innerText = 'Atualizar Empenho';
         document.getElementById('empenho-contrato-id').value = contratoId;
@@ -848,16 +934,15 @@
         document.getElementById('empenho-modo-lote').style.display = 'none';
         document.getElementById('empenho-modo-edicao').style.display = 'flex';
         document.getElementById('empenho-numero').value = numEmp || '';
+        document.getElementById('empenho-processo').value = numProc || CONTRATO_PROCESSO_SEI || '';
         document.getElementById('empenho-tipo').value = tipo || 'mensal';
         document.getElementById('empenho-comp-inicio').value = compIni || '{{ today_ym }}';
         document.getElementById('empenho-comp-fim').value = compFim || '';
         document.getElementById('empenho-valor').value = valEmp ? formatarNumeroBRL(parseBrNumber(valEmp)) : '';
-        document.getElementById('empenho-valor-liquidado').value = valLiq ? formatarNumeroBRL(parseBrNumber(valLiq)) : '0,00';
-        document.getElementById('empenho-status').value = status || 'pendente';
         document.getElementById('empenho-data-empenho').value = dtEmp || '';
-        document.getElementById('empenho-data-pagamento').value = dtPag || '';
         document.getElementById('empenho-observacao').value = obs || '';
         toggleCamposTipoEmpenho();
+        atualizarPreviewEmpenhoEdicao();
         document.getElementById('modal-empenho-form').style.display = 'flex';
     }
     function fecharModalEmpenho() { document.getElementById('modal-empenho-form').style.display = 'none'; }
@@ -868,17 +953,19 @@
         let payload = {};
         if (!empId) {
             const empenhos = [];
+            const procLote = (document.getElementById('empenho-lote-processo')?.value || '').trim();
             document.querySelectorAll('#empenho-lote-linhas .lote-emp-row').forEach(r => {
                 const num = (r.querySelector('.lote-emp-num')?.value || '').trim();
                 const val = (r.querySelector('.lote-emp-val')?.value || '').trim();
                 if (!num && !val) return;
                 empenhos.push({
                     numero_empenho: num,
+                    numero_processo: procLote,
                     tipo: r.querySelector('.lote-emp-tipo')?.value || 'mensal',
                     competencia_inicio: r.querySelector('.lote-emp-comp-ini')?.value || '',
                     competencia_fim: r.querySelector('.lote-emp-comp-fim')?.value || '',
                     valor_empenhado: val,
-                    status: r.querySelector('.lote-emp-status')?.value || 'pendente',
+                    status: 'pendente',
                 });
             });
             if (!empenhos.length) { alert('Adicione pelo menos um empenho.'); return; }
@@ -887,14 +974,13 @@
             payload = {
                 empenho_id: empId,
                 numero_empenho: document.getElementById('empenho-numero').value.trim(),
+                numero_processo: document.getElementById('empenho-processo').value.trim(),
                 tipo: document.getElementById('empenho-tipo').value,
                 competencia_inicio: document.getElementById('empenho-comp-inicio').value,
                 competencia_fim: document.getElementById('empenho-comp-fim').value,
                 valor_empenhado: document.getElementById('empenho-valor').value.trim(),
-                valor_liquidado: document.getElementById('empenho-valor-liquidado').value.trim(),
-                status: document.getElementById('empenho-status').value,
+                status: 'pendente',
                 data_empenho: document.getElementById('empenho-data-empenho').value,
-                data_pagamento: document.getElementById('empenho-data-pagamento').value,
                 observacao: document.getElementById('empenho-observacao').value.trim(),
             };
         }
@@ -916,7 +1002,7 @@
         });
         const data = await resp.json();
         if (data.success) { showGCToast(data.message, true); setTimeout(() => window.location.reload(), 350); }
-        else { alert('Erro: ' + (data.error || 'Falha.')); }
+        else { alert('Erro: ' + (data.error || 'Falha.')); window.location.reload(); }
     }
 
     async function excluirEmpenho(empenhoId, numEmp) {
@@ -926,57 +1012,524 @@
         });
         const data = await resp.json();
         if (data.success) { showGCToast(data.message, true); setTimeout(() => window.location.reload(), 350); }
-        else { alert('Erro: ' + (data.error || 'Falha.')); }
+        else { alert('Erro: ' + (data.error || 'Falha.')); window.location.reload(); }
     }
 
-    // Faturas
-    function abrirModalFatura(contratoId, numContrato, empenhoPadrao = '', valorPadrao = '', competenciaPadrao = '') {
-        document.getElementById('modal-fatura-title').innerText = 'Nova Fatura / NF';
+    // Faturas (suporte a 1 nota para 2+ empenhos + auto-pull do processo + relação dinâmica mensal)
+    function _escAttr(s) {
+        return String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function adicionarLinhaEmpenhoFatura(numeroPreset = '', valorPreset = '') {
+        const container = document.getElementById('fatura-empenhos-container');
+        if (!container) return;
+        const row = document.createElement('div');
+        row.className = 'fat-emp-row';
+        row.style.cssText = 'display: grid; grid-template-columns: 1.5fr 0.9fr 30px; gap: 6px; align-items: center;';
+
+        const numLimpo = String(numeroPreset || '').trim();
+        const existeNasOpcoes = CONTRATO_EMPENHOS_OPCOES.some(
+            o => o.numero_empenho.toLowerCase() === numLimpo.toLowerCase()
+        );
+        const usarNovoInicial = (CONTRATO_EMPENHOS_OPCOES.length === 0) || (numLimpo !== '' && !existeNasOpcoes);
+
+        let optionsHtml = `<option value="">-- Selecione um empenho --</option>`;
+        CONTRATO_EMPENHOS_OPCOES.forEach(o => {
+            const sel = (!usarNovoInicial && numLimpo && o.numero_empenho.toLowerCase() === numLimpo.toLowerCase()) ? 'selected' : '';
+            optionsHtml += `<option value="${_escAttr(o.numero_empenho)}" ${sel}>${_escAttr(o.label)}</option>`;
+        });
+        optionsHtml += `<option value="__novo__" ${usarNovoInicial ? 'selected' : ''}>➕ Digitar novo nº de empenho...</option>`;
+
+        row.innerHTML = `
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+                <select class="fat-emp-select" onchange="onChangeSelectEmpenhoFatura(this)" style="width: 100%; padding: 7px 8px; border-radius: 6px; border: 1px solid #c4b5fd; background: var(--bg-card); font-size: 12px; font-weight: 700; color: var(--text-primary); box-sizing: border-box;">
+                    ${optionsHtml}
+                </select>
+                <input type="text" class="fat-emp-novo" value="${usarNovoInicial ? _escAttr(numLimpo) : ''}" placeholder="Digite o novo nº do empenho (ex: 2026NE...)" style="display: ${usarNovoInicial ? 'block' : 'none'}; width: 100%; padding: 7px 9px; border-radius: 6px; border: 1px solid #8b5cf6; background: var(--bg-card); font-size: 12px; color: var(--text-primary); box-sizing: border-box;">
+            </div>
+            <input type="text" class="fat-emp-valor" value="${_escAttr(valorPreset)}" inputmode="numeric" placeholder="Valor (opcional)" oninput="formatarInputMoedaBRL(this); validarLimitesFaturaFront();" style="width: 100%; padding: 7px 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); font-size: 12px; font-weight: 700; color: var(--text-primary); box-sizing: border-box;">
+            <button type="button" onclick="removerLinhaEmpenhoFatura(this)" title="Remover vínculo" style="width: 28px; height: 28px; border-radius: 6px; border: 1px solid #fca5a5; background: #fff1f2; color: #b91c1c; font-weight: 700; cursor: pointer;">&times;</button>
+        `;
+        container.appendChild(row);
+        validarLimitesFaturaFront();
+    }
+
+    function onChangeSelectEmpenhoFatura(selEl) {
+        const row = selEl.closest('.fat-emp-row');
+        const inpNovo = row ? row.querySelector('.fat-emp-novo') : null;
+        if (!inpNovo) return;
+        const isNovo = selEl.value === '__novo__';
+        inpNovo.style.display = isNovo ? 'block' : 'none';
+        if (isNovo) inpNovo.focus();
+        validarLimitesFaturaFront();
+    }
+
+    function removerLinhaEmpenhoFatura(btnEl) {
+        const container = document.getElementById('fatura-empenhos-container');
+        const row = btnEl.closest('.fat-emp-row');
+        if (row) row.remove();
+        if (container && container.querySelectorAll('.fat-emp-row').length === 0) {
+            adicionarLinhaEmpenhoFatura();
+        }
+        validarLimitesFaturaFront();
+    }
+
+    function dividirValorNotaEntreEmpenhos() {
+        const rows = document.querySelectorAll('#fatura-empenhos-container .fat-emp-row');
+        const totalNota = parseBrNumber(document.getElementById('fatura-valor')?.value || '0');
+        if (!rows.length || totalNota <= 0) {
+            alert('Informe o Valor Total da Nota antes de dividir entre os empenhos.');
+            return;
+        }
+        const parcela = Math.floor((totalNota / rows.length) * 100) / 100;
+        let ac = 0;
+        rows.forEach((r, idx) => {
+            const v = (idx === rows.length - 1) ? Number((totalNota - ac).toFixed(2)) : parcela;
+            ac += v;
+            const inp = r.querySelector('.fat-emp-valor');
+            if (inp) inp.value = formatarNumeroBRL(v);
+        });
+        validarLimitesFaturaFront();
+    }
+
+    function preencherRestanteUltimoEmpenho() {
+        const totalNota = parseBrNumber(document.getElementById('fatura-valor')?.value || '0');
+        if (totalNota <= 0) {
+            alert('Informe o Valor Total da Nota antes de calcular o valor restante.');
+            return;
+        }
+        let rows = document.querySelectorAll('#fatura-empenhos-container .fat-emp-row');
+        if (!rows.length) {
+            adicionarLinhaEmpenhoFatura('', formatarNumeroBRL(totalNota));
+            return;
+        }
+        if (rows.length === 1) {
+            const valUnico = parseBrNumber(rows[0].querySelector('.fat-emp-valor')?.value || '0');
+            if (valUnico > 0 && valUnico < totalNota - 0.01) {
+                const restNovo = Math.max(0, Number((totalNota - valUnico).toFixed(2)));
+                adicionarLinhaEmpenhoFatura('', formatarNumeroBRL(restNovo));
+                return;
+            }
+            const inp0 = rows[0].querySelector('.fat-emp-valor');
+            if (inp0) inp0.value = formatarNumeroBRL(totalNota);
+            validarLimitesFaturaFront();
+            return;
+        }
+        let somaAnteriores = 0;
+        for (let i = 0; i < rows.length - 1; i++) {
+            somaAnteriores += parseBrNumber(rows[i].querySelector('.fat-emp-valor')?.value || '0');
+        }
+        const restante = Math.max(0, Number((totalNota - somaAnteriores).toFixed(2)));
+        const lastInput = rows[rows.length - 1].querySelector('.fat-emp-valor');
+        if (lastInput) {
+            lastInput.value = formatarNumeroBRL(restante);
+            lastInput.focus();
+        }
+        validarLimitesFaturaFront();
+    }
+
+    function atualizarBotaoRestanteUltimoEmpenho() {
+        const btn = document.getElementById('btn-fatura-restante-ultimo');
+        if (!btn) return;
+        const totalNota = parseBrNumber(document.getElementById('fatura-valor')?.value || '0');
+        const rows = document.querySelectorAll('#fatura-empenhos-container .fat-emp-row');
+        if (totalNota <= 0 || !rows.length) {
+            btn.textContent = '🎯 Restante no último';
+            return;
+        }
+        if (rows.length === 1) {
+            const v0 = parseBrNumber(rows[0].querySelector('.fat-emp-valor')?.value || '0');
+            if (v0 > 0 && v0 < totalNota - 0.01) {
+                const rest = Math.max(0, Number((totalNota - v0).toFixed(2)));
+                btn.textContent = `🎯 Restante (+linha: R$ ${formatarNumeroBRL(rest)})`;
+            } else {
+                btn.textContent = '🎯 Restante no último';
+            }
+            return;
+        }
+        let somaAnt = 0;
+        for (let i = 0; i < rows.length - 1; i++) {
+            somaAnt += parseBrNumber(rows[i].querySelector('.fat-emp-valor')?.value || '0');
+        }
+        const rest = Math.max(0, Number((totalNota - somaAnt).toFixed(2)));
+        btn.textContent = `🎯 Restante no último (R$ ${formatarNumeroBRL(rest)})`;
+    }
+
+    function coletarEmpenhosFaturaModal() {
+        const list = [];
+        document.querySelectorAll('#fatura-empenhos-container .fat-emp-row').forEach(r => {
+            const sel = r.querySelector('.fat-emp-select');
+            const inpNovo = r.querySelector('.fat-emp-novo');
+            const valStr = (r.querySelector('.fat-emp-valor')?.value || '').trim();
+            const num = (sel && sel.value === '__novo__')
+                ? (inpNovo?.value || '').trim()
+                : (sel?.value || '').trim();
+            if (!num) return;
+            list.push({ numero_empenho: num, valor: valStr || null });
+        });
+        return list;
+    }
+
+    function _normalizarCompYM(compStr) {
+        const s = String(compStr || '').trim();
+        if (!s) return '';
+        let m = s.match(/^(\d{4})[-/](\d{1,2})$/);
+        if (m) {
+            const mo = parseInt(m[2], 10);
+            if (mo >= 1 && mo <= 12) return `${m[1]}-${String(mo).padStart(2, '0')}`;
+        }
+        m = s.match(/^(\d{1,2})[-/](\d{4})$/);
+        if (m) {
+            const mo = parseInt(m[1], 10);
+            if (mo >= 1 && mo <= 12) return `${m[2]}-${String(mo).padStart(2, '0')}`;
+        }
+        const meses = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
+        m = s.toLowerCase().match(/^([a-z]{3})[a-zç]*[-/\s]+(\d{4})$/);
+        if (m && meses[m[1]]) return `${m[2]}-${String(meses[m[1]]).padStart(2, '0')}`;
+        return s.toLowerCase();
+    }
+
+    function _somarOutrasFaturasMes(compStr, fatIdAtual) {
+        const compKey = _normalizarCompYM(compStr);
+        let somaLancado = 0;
+        let somaPago = 0;
+        if (!compKey) return { compKey: '', somaLancado: 0, somaPago: 0 };
+        CONTRATO_FATURAS_LIST.forEach(f => {
+            if (String(f.id) === String(fatIdAtual)) return;
+            if (f.status === 'glosada') return;
+            if (_normalizarCompYM(f.competencia) === compKey) {
+                const v = Number(f.valor || 0);
+                somaLancado += v;
+                if (f.status === 'paga') somaPago += v;
+            }
+        });
+        return { compKey, somaLancado, somaPago };
+    }
+
+    function atualizarPreviewMensalFatura() {
+        const box = document.getElementById('fatura-preview-mensal');
+        if (!box) return;
+        const comp = (document.getElementById('fatura-competencia')?.value || '').trim();
+        const valNota = parseBrNumber(document.getElementById('fatura-valor')?.value || '0');
+        const statusNota = document.getElementById('fatura-status')?.value || 'pendente';
+        const fatIdAtual = document.getElementById('fatura-id')?.value || '';
+
+        if (CONTRATO_VALOR_MENSAL <= 0) {
+            box.style.background = '#f8fafc';
+            box.style.borderColor = '#cbd5e1';
+            box.style.color = '#475569';
+            box.textContent = '💡 Informe o valor mensal do contrato para acompanhar a relação parcial/completa por competência.';
+            validarLimitesFaturaFront();
+            return;
+        }
+
+        if (statusNota === 'glosada') {
+            box.style.background = '#f8fafc';
+            box.style.borderColor = '#cbd5e1';
+            box.style.color = '#475569';
+            box.textContent = `ℹ️ Fatura marcada como Glosada / Contestada não consome o limite mensal de ${comp || '-'}.`;
+            validarLimitesFaturaFront();
+            return;
+        }
+
+        const { somaLancado: jaLancadoMes } = _somarOutrasFaturasMes(comp, fatIdAtual);
+        const totalConsiderando = jaLancadoMes + valNota;
+        const saldoMesDisp = Math.max(0, CONTRATO_VALOR_MENSAL - jaLancadoMes);
+        const pctNota = Math.min(100, (valNota / CONTRATO_VALOR_MENSAL) * 100);
+        const pctComNota = Math.min(100, (totalConsiderando / CONTRATO_VALOR_MENSAL) * 100);
+        const faltaComNota = Math.max(0, CONTRATO_VALOR_MENSAL - totalConsiderando);
+
+        if (valNota > 0 && (valNota > CONTRATO_VALOR_MENSAL + 0.01 || totalConsiderando > CONTRATO_VALOR_MENSAL + 0.01)) {
+            box.style.background = '#fef2f2';
+            box.style.borderColor = '#fca5a5';
+            box.style.color = '#991b1b';
+            box.textContent = `🚫 Limite mensal excedido (${comp || '-'}): Já lançado R$ ${formatarNumeroBRL(jaLancadoMes)} + esta nota R$ ${formatarNumeroBRL(valNota)} ultrapassa o valor mensal (R$ ${formatarNumeroBRL(CONTRATO_VALOR_MENSAL)} · Saldo disponível no mês: R$ ${formatarNumeroBRL(saldoMesDisp)}).`;
+        } else if (totalConsiderando >= CONTRATO_VALOR_MENSAL * 0.99) {
+            box.style.background = '#ecfdf5';
+            box.style.borderColor = '#6ee7b7';
+            box.style.color = '#047857';
+            box.textContent = `✅ Relação c/ Mês (${comp || '-'}): Esta nota (${pctNota.toFixed(1).replace('.', ',')}%) completa 100% do valor mensal devido (R$ ${formatarNumeroBRL(CONTRATO_VALOR_MENSAL)}).`;
+        } else {
+            box.style.background = '#fffbeb';
+            box.style.borderColor = '#fcd34d';
+            box.style.color = '#b45309';
+            box.textContent = `🌓 Relação c/ Mês (${comp || '-'}): Pagamento Parcial (${pctComNota.toFixed(1).replace('.', ',')}% de R$ ${formatarNumeroBRL(CONTRATO_VALOR_MENSAL)} · Saldo disponível no mês após esta nota: R$ ${formatarNumeroBRL(faltaComNota)}).`;
+        }
+        validarLimitesFaturaFront();
+    }
+
+    function validarLimitesFaturaFront() {
+        const alertBox = document.getElementById('fatura-validacao-alerta');
+        const btnSubmit = document.getElementById('btn-submit-fatura');
+        const comp = (document.getElementById('fatura-competencia')?.value || '').trim();
+        const statusNota = document.getElementById('fatura-status')?.value || 'pendente';
+        const valNota = parseBrNumber(document.getElementById('fatura-valor')?.value || '0');
+        const fatIdAtual = document.getElementById('fatura-id')?.value || '';
+        const empenhosVinc = coletarEmpenhosFaturaModal();
+        const erros = [];
+        const tol = 0.01;
+
+        if (statusNota !== 'glosada') {
+            // 1. Limite mensal do contrato na competência
+            if (CONTRATO_VALOR_MENSAL > 0 && valNota > 0) {
+                if (valNota > CONTRATO_VALOR_MENSAL + tol) {
+                    erros.push(`⛔ O valor da fatura (R$ ${formatarNumeroBRL(valNota)}) não pode ser maior que o valor mensal do contrato (R$ ${formatarNumeroBRL(CONTRATO_VALOR_MENSAL)}).`);
+                } else {
+                    const { compKey, somaLancado } = _somarOutrasFaturasMes(comp, fatIdAtual);
+                    const saldoMesDisp = Math.max(0, CONTRATO_VALOR_MENSAL - somaLancado);
+                    if (compKey && (somaLancado + valNota > CONTRATO_VALOR_MENSAL + tol)) {
+                        erros.push(`⛔ Limite mensal excedido para ${comp}: já lançado R$ ${formatarNumeroBRL(somaLancado)} + esta nota R$ ${formatarNumeroBRL(valNota)} ultrapassa o valor mensal do contrato (R$ ${formatarNumeroBRL(CONTRATO_VALOR_MENSAL)}). Saldo disponível no mês: R$ ${formatarNumeroBRL(saldoMesDisp)}.`);
+                    }
+                }
+            }
+
+            // 2. Limite em relação ao valor total do contrato e saldo restante do contrato
+            if (CONTRATO_VALOR_TOTAL > 0 && valNota > 0) {
+                if (valNota > CONTRATO_VALOR_TOTAL + tol) {
+                    erros.push(`⛔ O valor da fatura (R$ ${formatarNumeroBRL(valNota)}) não pode ser maior que o valor total do contrato (R$ ${formatarNumeroBRL(CONTRATO_VALOR_TOTAL)}).`);
+                } else {
+                    let somaOutrasPagas = 0;
+                    CONTRATO_FATURAS_LIST.forEach(f => {
+                        if (f.status === 'paga' && String(f.id) !== String(fatIdAtual)) {
+                            somaOutrasPagas += Number(f.valor || 0);
+                        }
+                    });
+                    const saldoContratoDisp = Math.max(0, CONTRATO_VALOR_TOTAL - somaOutrasPagas);
+                    if (somaOutrasPagas + valNota > CONTRATO_VALOR_TOTAL + tol) {
+                        erros.push(`⛔ O valor (R$ ${formatarNumeroBRL(valNota)}) ultrapassa o saldo disponível do contrato (R$ ${formatarNumeroBRL(saldoContratoDisp)} de R$ ${formatarNumeroBRL(CONTRATO_VALOR_TOTAL)}).`);
+                    }
+                }
+            }
+
+            // 3. Soma dos rateios nos empenhos vs valor total da nota + saldo disponível de cada empenho
+            if (empenhosVinc.length > 0 && valNota > 0) {
+                let somaExpl = 0;
+                const comVal = [];
+                const semVal = [];
+                empenhosVinc.forEach(item => {
+                    const v = item.valor ? parseBrNumber(item.valor) : 0;
+                    if (v > 0) { somaExpl += v; comVal.push({ num: item.numero_empenho, val: v }); }
+                    else semVal.push({ num: item.numero_empenho });
+                });
+                if (somaExpl > valNota + tol) {
+                    erros.push(`⛔ A soma dos valores alocados nos empenhos (R$ ${formatarNumeroBRL(somaExpl)}) é maior que o valor total da fatura (R$ ${formatarNumeroBRL(valNota)}).`);
+                }
+
+                // Calcula quanto esta fatura pretende alocar por empenho
+                const usoNovo = {};
+                comVal.forEach(x => {
+                    const k = x.num.toUpperCase();
+                    usoNovo[k] = (usoNovo[k] || 0) + x.val;
+                });
+                if (semVal.length > 0) {
+                    const rest = Math.max(0, valNota - somaExpl);
+                    const parte = rest / semVal.length;
+                    semVal.forEach(x => {
+                        const k = x.num.toUpperCase();
+                        usoNovo[k] = (usoNovo[k] || 0) + parte;
+                    });
+                }
+
+                // Se editando uma fatura que já era paga, recompõe o valor antigo que ela ocupava em cada empenho
+                const usoAntigoDesta = {};
+                if (fatIdAtual) {
+                    const fOld = CONTRATO_FATURAS_LIST.find(f => String(f.id) === String(fatIdAtual));
+                    if (fOld && fOld.status === 'paga') {
+                        const vOld = Number(fOld.valor || 0);
+                        const evsOld = Array.isArray(fOld.empenhos_vinculados) ? fOld.empenhos_vinculados : [];
+                        const sOldExpl = evsOld.reduce((a, b) => a + (Number(b.valor || 0)), 0);
+                        if (sOldExpl > 0) {
+                            evsOld.forEach(b => {
+                                if (Number(b.valor || 0) > 0) {
+                                    const k = String(b.numero_empenho || '').trim().toUpperCase();
+                                    usoAntigoDesta[k] = (usoAntigoDesta[k] || 0) + Number(b.valor || 0);
+                                }
+                            });
+                        } else if (evsOld.length > 0) {
+                            evsOld.forEach(b => {
+                                const k = String(b.numero_empenho || '').trim().toUpperCase();
+                                usoAntigoDesta[k] = (usoAntigoDesta[k] || 0) + (vOld / evsOld.length);
+                            });
+                        }
+                    }
+                }
+
+                Object.keys(usoNovo).forEach(k => {
+                    const empOpt = CONTRATO_EMPENHOS_OPCOES.find(o => o.numero_empenho.toUpperCase() === k);
+                    if (!empOpt) return; // Empenho novo ainda não cadastrado
+                    const dispBase = Number(empOpt.valor_restante || 0) + (usoAntigoDesta[k] || 0);
+                    if (usoNovo[k] > dispBase + tol) {
+                        erros.push(`⛔ Empenho ${empOpt.numero_empenho}: valor a utilizar (R$ ${formatarNumeroBRL(usoNovo[k])}) excede o saldo disponível (R$ ${formatarNumeroBRL(dispBase)}). Vincule outro empenho ou ajuste o valor.`);
+                    }
+                });
+            }
+        }
+
+        if (alertBox) {
+            if (erros.length > 0) {
+                alertBox.style.display = 'block';
+                alertBox.innerHTML = erros.join('<br>');
+            } else {
+                alertBox.style.display = 'none';
+                alertBox.innerHTML = '';
+            }
+        }
+        if (btnSubmit) {
+            btnSubmit.disabled = erros.length > 0;
+            btnSubmit.style.opacity = erros.length > 0 ? '0.55' : '1';
+            btnSubmit.style.cursor = erros.length > 0 ? 'not-allowed' : 'pointer';
+        }
+        atualizarBotaoRestanteUltimoEmpenho();
+        atualizarContextoMesModalFatura();
+        return erros;
+    }
+
+    let _faturaModalMesCtx = null;
+
+    function atualizarContextoMesModalFatura() {
+        const box = document.getElementById('fatura-mes-contexto');
+        if (!box) return;
+        const comp = (document.getElementById('fatura-competencia')?.value || '').trim();
+        const fatIdAtual = document.getElementById('fatura-id')?.value || '';
+        const compKey = _normalizarCompYM(comp);
+        const faturasDoMes = compKey
+            ? CONTRATO_FATURAS_LIST.filter(f => _normalizarCompYM(f.competencia) === compKey && String(f.id) !== String(fatIdAtual))
+            : [];
+
+        if (!_faturaModalMesCtx && faturasDoMes.length === 0) {
+            box.style.display = 'none';
+            box.innerHTML = '';
+            return;
+        }
+
+        let html = `
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <span style="font-size: 12px; font-weight: 800; color: var(--text-primary);">📅 Competência ${_escAttr(comp || '-')}</span>
+                <button type="button" onclick="trocarParaModalEmpenhoDoMes()"
+                    style="padding: 4px 9px; border-radius: 6px; border: 1px dashed #8b5cf6; background: #f5f3ff; color: #6d28d9; font-size: 11px; font-weight: 700; cursor: pointer;">
+                    🏦 Lançar Empenho neste mês
+                </button>
+            </div>
+        `;
+
+        if (faturasDoMes.length > 0) {
+            html += `<div style="display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--border-color); padding-top: 7px;">
+                <span style="font-size: 11px; font-weight: 700; color: var(--text-secondary);">Fatura(s) já registrada(s) nesta competência:</span>`;
+            faturasDoMes.forEach(f => {
+                const stColor = f.status === 'paga' ? '#047857' : (f.status === 'glosada' ? '#b91c1c' : '#b45309');
+                html += `
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; background: var(--bg-card); border: 1px solid var(--border-color); font-size: 11.5px;">
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <strong style="color: #1e40af;">${_escAttr(f.numero_fatura)}</strong>
+                            <span style="font-weight: 700; color: var(--text-primary);">${_escAttr(f.valor_fmt)}</span>
+                            <span style="font-weight: 700; color: ${stColor};">${_escAttr(f.status_display)}</span>
+                        </div>
+                        <button type="button" onclick="editarFaturaPorId(${Number(f.id)})"
+                            style="padding: 2px 8px; border-radius: 5px; border: 1px solid var(--border-color); background: var(--bg-body); color: var(--text-primary); font-size: 11px; font-weight: 700; cursor: pointer;">✏️ Editar</button>
+                    </div>
+                `;
+            });
+            html += `</div>`;
+        }
+
+        box.innerHTML = html;
+        box.style.display = 'flex';
+    }
+
+    function trocarParaModalEmpenhoDoMes() {
+        const contratoId = document.getElementById('fatura-contrato-id')?.value || '{{ c.id }}';
+        const numContrato = _faturaModalMesCtx?.numContrato || '{{ c.numero_contrato|escapejs }}';
+        const comp = (document.getElementById('fatura-competencia')?.value || '').trim();
+        const compKey = _normalizarCompYM(comp);
+        const compYm = (compKey && /^\d{4}-\d{2}$/.test(compKey)) ? compKey : (_faturaModalMesCtx?.compYm || '{{ today_ym }}');
+        const valFalta = (document.getElementById('fatura-valor')?.value || '').trim();
+        fecharModalFatura();
+        abrirModalEmpenho(contratoId, numContrato, compYm, valFalta || '{{ c.valor_mensal_raw|escapejs }}');
+    }
+
+    function abrirModalMesContrato(contratoId, numContrato, compYm, compMmYyyy, labelMes, valorFaltaLancarRaw = '') {
+        _faturaModalMesCtx = { contratoId, numContrato, compYm, compMmYyyy, labelMes };
+        abrirModalFatura(contratoId, numContrato, '{{ c.numero_empenho|escapejs }}', valorFaltaLancarRaw, compMmYyyy, `Mês do Contrato — ${labelMes} (${compMmYyyy})`);
+    }
+
+    function abrirModalFatura(contratoId, numContrato, empenhoPadrao = '', valorPadrao = '', competenciaPadrao = '', tituloCustom = '') {
+        if (!tituloCustom) _faturaModalMesCtx = null;
+        document.getElementById('modal-fatura-title').innerText = tituloCustom || 'Nova Fatura / NF';
         document.getElementById('btn-submit-fatura-text').innerText = 'Salvar Fatura';
         document.getElementById('fatura-contrato-id').value = contratoId;
         document.getElementById('fatura-id').value = '';
         const now = new Date();
         document.getElementById('fatura-competencia').value = competenciaPadrao || `${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
         document.getElementById('fatura-numero').value = '';
-        document.getElementById('fatura-processo').value = '';
+        // Puxa automaticamente o número do processo do contrato
+        document.getElementById('fatura-processo').value = CONTRATO_PROCESSO_SEI || '';
         document.getElementById('fatura-valor').value = valorPadrao || '';
-        document.getElementById('fatura-empenho').value = empenhoPadrao || '';
         document.getElementById('fatura-status').value = 'pendente';
         document.getElementById('fatura-data-emissao').value = '{{ today }}';
         document.getElementById('fatura-data-vencimento').value = '';
         document.getElementById('fatura-data-pagamento').value = '';
         document.getElementById('fatura-observacao').value = '';
         document.getElementById('fatura-documento').value = '';
+        document.getElementById('fatura-cadastrar-novos-empenhos').checked = true;
+
+        const empCont = document.getElementById('fatura-empenhos-container');
+        empCont.innerHTML = '';
+        const defaultNum = empenhoPadrao || (CONTRATO_EMPENHOS_OPCOES.length > 0 ? CONTRATO_EMPENHOS_OPCOES[0].numero_empenho : '');
+        adicionarLinhaEmpenhoFatura(defaultNum, '');
+        atualizarPreviewMensalFatura();
         document.getElementById('modal-fatura-form').style.display = 'flex';
     }
-    function editarFatura(contratoId, numContrato, fatId, comp, numFat, numProc, empenho, valor, dtEmi, dtVenc, dtPag, status, obs) {
-        document.getElementById('modal-fatura-title').innerText = `Editar Fatura ${numFat}`;
+
+    function editarFaturaPorId(fatId) {
+        const fat = CONTRATO_FATURAS_LIST.find(f => Number(f.id) === Number(fatId));
+        if (!fat) { alert('Fatura não encontrada.'); return; }
+        document.getElementById('modal-fatura-title').innerText = `Editar Fatura ${fat.numero_fatura}`;
         document.getElementById('btn-submit-fatura-text').innerText = 'Atualizar Fatura';
-        document.getElementById('fatura-contrato-id').value = contratoId;
-        document.getElementById('fatura-id').value = fatId;
-        document.getElementById('fatura-competencia').value = comp || '';
-        document.getElementById('fatura-numero').value = numFat || '';
-        document.getElementById('fatura-processo').value = numProc || '';
-        document.getElementById('fatura-empenho').value = empenho || '';
-        document.getElementById('fatura-valor').value = valor || '';
-        document.getElementById('fatura-data-emissao').value = dtEmi || '';
-        document.getElementById('fatura-data-vencimento').value = dtVenc || '';
-        document.getElementById('fatura-data-pagamento').value = dtPag || '';
-        document.getElementById('fatura-status').value = status || 'pendente';
-        document.getElementById('fatura-observacao').value = obs || '';
+        document.getElementById('fatura-contrato-id').value = fat.contrato_id;
+        document.getElementById('fatura-id').value = fat.id;
+        document.getElementById('fatura-competencia').value = fat.competencia || '';
+        document.getElementById('fatura-numero').value = fat.numero_fatura || '';
+        document.getElementById('fatura-processo').value = fat.numero_processo || CONTRATO_PROCESSO_SEI || '';
+        document.getElementById('fatura-valor').value = fat.valor_raw || '';
+        document.getElementById('fatura-data-emissao').value = fat.data_emissao_iso || '';
+        document.getElementById('fatura-data-vencimento').value = fat.data_vencimento_iso || '';
+        document.getElementById('fatura-data-pagamento').value = fat.data_pagamento_iso || '';
+        document.getElementById('fatura-status').value = fat.status || 'pendente';
+        document.getElementById('fatura-observacao').value = fat.observacao || '';
         document.getElementById('fatura-documento').value = '';
+        document.getElementById('fatura-cadastrar-novos-empenhos').checked = true;
+
+        const empCont = document.getElementById('fatura-empenhos-container');
+        empCont.innerHTML = '';
+        const vincs = Array.isArray(fat.empenhos_vinculados) && fat.empenhos_vinculados.length > 0
+            ? fat.empenhos_vinculados
+            : (fat.numero_empenho ? [{ numero_empenho: fat.numero_empenho, valor_raw: '' }] : []);
+        if (vincs.length > 0) {
+            vincs.forEach(ev => adicionarLinhaEmpenhoFatura(ev.numero_empenho || '', ev.valor_raw || ''));
+        } else {
+            adicionarLinhaEmpenhoFatura('', '');
+        }
+        atualizarPreviewMensalFatura();
         document.getElementById('modal-fatura-form').style.display = 'flex';
     }
     function fecharModalFatura() { document.getElementById('modal-fatura-form').style.display = 'none'; }
 
     async function salvarFaturaSubmit() {
+        const errosFront = validarLimitesFaturaFront();
+        if (errosFront.length > 0) {
+            alert(errosFront.join('\n').replace(/⛔\s*/g, ''));
+            return;
+        }
         const contratoId = document.getElementById('fatura-contrato-id').value;
+        const empenhosVinc = coletarEmpenhosFaturaModal();
         const fd = new FormData();
         fd.append('fatura_id', document.getElementById('fatura-id').value || '');
         fd.append('competencia', document.getElementById('fatura-competencia').value.trim());
         fd.append('numero_fatura', document.getElementById('fatura-numero').value.trim());
         fd.append('numero_processo', document.getElementById('fatura-processo').value.trim());
-        fd.append('numero_empenho', document.getElementById('fatura-empenho').value.trim());
+        fd.append('empenhos_vinculados', JSON.stringify(empenhosVinc));
+        fd.append('numero_empenho', empenhosVinc.map(x => x.numero_empenho).join(' + '));
+        fd.append('cadastrar_novos_empenhos', document.getElementById('fatura-cadastrar-novos-empenhos')?.checked ? '1' : '0');
         fd.append('valor', document.getElementById('fatura-valor').value.trim());
         fd.append('data_emissao', document.getElementById('fatura-data-emissao').value);
         fd.append('data_vencimento', document.getElementById('fatura-data-vencimento').value);
@@ -1002,7 +1555,7 @@
         });
         const data = await resp.json();
         if (data.success) { showGCToast(data.message, true); setTimeout(() => window.location.reload(), 350); }
-        else { alert('Erro: ' + (data.error || 'Falha.')); }
+        else { alert('Erro: ' + (data.error || 'Falha.')); window.location.reload(); }
     }
 
     async function excluirFatura(fatId, numFat) {
@@ -1012,7 +1565,7 @@
         });
         const data = await resp.json();
         if (data.success) { showGCToast(data.message, true); setTimeout(() => window.location.reload(), 350); }
-        else { alert('Erro: ' + (data.error || 'Falha.')); }
+        else { alert('Erro: ' + (data.error || 'Falha.')); window.location.reload(); }
     }
 </script>
 {% endblock %}
