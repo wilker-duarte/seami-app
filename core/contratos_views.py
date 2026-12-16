@@ -138,6 +138,20 @@ def normalizar_empenhos_fatura(fat):
     return itens
 
 
+def _normalizar_competencias_encerradas(contrato):
+    """Retorna conjunto de chaves normalizadas ('YYYY-MM' ou raw) das competências finalizadas manualmente."""
+    raw_list = getattr(contrato, 'competencias_encerradas', None) or []
+    res = set()
+    if isinstance(raw_list, list):
+        for item in raw_list:
+            s = str(item or '').strip()
+            if not s:
+                continue
+            ym = parse_competencia_ym(s)
+            res.add(ym or s.lower())
+    return res
+
+
 def calcular_resumo_financeiro_contrato(contrato, today=None):
     """
     Calcula a visão completa de empenhos, cronograma mensal até o final do contrato,
@@ -150,6 +164,7 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
 
     empenhos_objs = list(contrato.empenhos.all().order_by('competencia_inicio', 'id'))
     faturas_objs = list(contrato.faturas.all().order_by('-data_emissao', '-id'))
+    comp_encerradas = _normalizar_competencias_encerradas(contrato)
 
     # 1. Determina todos os meses da vigência até o final do contrato
     if contrato.data_inicio and contrato.data_fim:
@@ -316,12 +331,8 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
         cf_mm, cf_lbl = format_competencia_br(cf) if cf else ('', '')
         periodo_label = ci_lbl if (not cf or cf == ci) else f"{ci_lbl} a {cf_lbl}"
 
-        # Determina alerta individual do empenho (ainda não quitado por faturas e competência <= mês atual)
-        emp_alerta = (
-            contrato.status != StatusContrato.ENCERRADO
-            and status_din != StatusEmpenhoContrato.PAGO
-            and bool(ci and ci <= atual_ym)
-        )
+        # Alerta individual na lista de empenhos apenas para casos de excedência
+        emp_alerta = bool(v_exced > Decimal('0.01'))
         emp_posicao = 'atual' if ci == atual_ym else ('anterior' if (ci and ci < atual_ym) else ('futuro' if ci else 'geral'))
 
         empenhos_list.append({
@@ -429,17 +440,20 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
             valor_pago_m = val_faturas_pagas_m
         else:
             valor_pago_m = val_liq_mensal + val_liq_anual_rateio
+        encerrado_manual = (ym in comp_encerradas)
         valor_empenhado_m = val_emp_mensal + val_emp_anual_rateio
-        valor_falta_m = max(Decimal('0.00'), valor_mensal_ref - valor_pago_m) if valor_mensal_ref > 0 else Decimal('0.00')
-        valor_falta_lancar_m = max(Decimal('0.00'), valor_mensal_ref - val_faturas_lancadas_m) if valor_mensal_ref > 0 else Decimal('0.00')
-        mes_completo_lancado_m = bool(valor_mensal_ref > 0 and val_faturas_lancadas_m >= (valor_mensal_ref * Decimal('0.99')))
+        valor_falta_m = Decimal('0.00') if encerrado_manual else (max(Decimal('0.00'), valor_mensal_ref - valor_pago_m) if valor_mensal_ref > 0 else Decimal('0.00'))
+        valor_falta_lancar_m = Decimal('0.00') if encerrado_manual else (max(Decimal('0.00'), valor_mensal_ref - val_faturas_lancadas_m) if valor_mensal_ref > 0 else Decimal('0.00'))
+        mes_completo_lancado_m = bool(encerrado_manual or (valor_mensal_ref > 0 and val_faturas_lancadas_m >= (valor_mensal_ref * Decimal('0.99'))))
         pct_pago_mes_m = (
             min(100.0, round(float((valor_pago_m / valor_mensal_ref) * Decimal('100')), 1))
             if valor_mensal_ref > 0 else (100.0 if valor_pago_m > 0 else 0.0)
         )
 
         esta_pago = False
-        if valor_mensal_ref > 0:
+        if encerrado_manual:
+            esta_pago = True
+        elif valor_mensal_ref > 0:
             esta_pago = (valor_pago_m >= (valor_mensal_ref * Decimal('0.99')))
         elif tem_fatura_paga or tem_empenho_mensal_pago or valor_pago_m > 0:
             esta_pago = True
@@ -454,7 +468,10 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
                 mes_atual_pago = True
 
             status_mes = 'pago_antecipado' if posicao == 'futuro' else 'pago'
-            status_mes_label = 'Pago (Antecipado)' if posicao == 'futuro' else 'Pago Completamente'
+            if encerrado_manual:
+                status_mes_label = 'Finalizado como Pago (Antecipado)' if posicao == 'futuro' else 'Finalizado como Pago (Manual)'
+            else:
+                status_mes_label = 'Pago (Antecipado)' if posicao == 'futuro' else 'Pago Completamente'
         elif valor_pago_m > 0:
             status_mes = 'parcial'
             status_mes_label = f'Pago Parcialmente ({pct_pago_mes_m}%)'
@@ -506,6 +523,7 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
             'status_mes': status_mes,
             'status_mes_label': status_mes_label,
             'esta_pago': esta_pago,
+            'encerrado_manual': encerrado_manual,
             'empenhos_nums': list(dict.fromkeys(empenhos_nums)),
             'qtd_empenhos': len(emps_m),
             'qtd_faturas': len(fats_m),
@@ -844,12 +862,15 @@ def montar_dados_contrato(c, today=None):
             grp['soma_pago'] += val_fat
             grp['qtd_pagas'] += 1
 
+    comp_encerradas_c = _normalizar_competencias_encerradas(c)
     faturas_por_mes = []
     for grp in sorted(faturas_grupos_map.values(), key=lambda g: g['sort_key'], reverse=True):
         s_lanc = grp['soma_lancado']
         s_pago = grp['soma_pago']
-        falta_pago = max(Decimal('0.00'), valor_meta_mensal_c - s_pago) if valor_meta_mensal_c > 0 else Decimal('0.00')
-        falta_lancar = max(Decimal('0.00'), valor_meta_mensal_c - s_lanc) if valor_meta_mensal_c > 0 else Decimal('0.00')
+        ym_lookup = grp['ym'] or (grp['competencia_input'] or '').strip().lower()
+        encerrado_manual = bool(ym_lookup and ym_lookup in comp_encerradas_c)
+        falta_pago = Decimal('0.00') if encerrado_manual else (max(Decimal('0.00'), valor_meta_mensal_c - s_pago) if valor_meta_mensal_c > 0 else Decimal('0.00'))
+        falta_lancar = Decimal('0.00') if encerrado_manual else (max(Decimal('0.00'), valor_meta_mensal_c - s_lanc) if valor_meta_mensal_c > 0 else Decimal('0.00'))
         pct_pago = (
             min(100.0, round(float((s_pago / valor_meta_mensal_c) * Decimal('100')), 1))
             if valor_meta_mensal_c > 0 else (100.0 if s_pago > 0 else 0.0)
@@ -858,9 +879,13 @@ def montar_dados_contrato(c, today=None):
             min(100.0, round(float((s_lanc / valor_meta_mensal_c) * Decimal('100')), 1))
             if valor_meta_mensal_c > 0 else (100.0 if s_lanc > 0 else 0.0)
         )
-        mes_completo_pago = (s_pago >= valor_meta_mensal_c * Decimal('0.99')) if valor_meta_mensal_c > 0 else (grp['qtd_pagas'] == len(grp['faturas']) and grp['qtd_pagas'] > 0)
-        mes_completo_lancado = (s_lanc >= valor_meta_mensal_c * Decimal('0.99')) if valor_meta_mensal_c > 0 else True
-        if mes_completo_pago:
+        mes_completo_pago_valor = (s_pago >= valor_meta_mensal_c * Decimal('0.99')) if valor_meta_mensal_c > 0 else (grp['qtd_pagas'] == len(grp['faturas']) and grp['qtd_pagas'] > 0)
+        mes_completo_pago = bool(encerrado_manual or mes_completo_pago_valor)
+        mes_completo_lancado = bool(encerrado_manual or ((s_lanc >= valor_meta_mensal_c * Decimal('0.99')) if valor_meta_mensal_c > 0 else True))
+        if encerrado_manual and not mes_completo_pago_valor:
+            status_pag_mes = 'completo'
+            status_pag_label = f'Finalizado como Pago ({pct_pago}% · Manual)'
+        elif mes_completo_pago:
             status_pag_mes = 'completo'
             status_pag_label = f'Pago Completamente ({pct_pago}%)'
         elif s_pago > 0:
@@ -892,6 +917,7 @@ def montar_dados_contrato(c, today=None):
             'pct_lancado_mes': pct_lanc,
             'mes_completo_pago': mes_completo_pago,
             'mes_completo_lancado': mes_completo_lancado,
+            'encerrado_manualmente': encerrado_manual,
             'status_pagamento_mes': status_pag_mes,
             'status_pagamento_label': status_pag_label,
         })
@@ -975,9 +1001,11 @@ def montar_dados_contrato(c, today=None):
                 'soma_lancado': g['soma_lancado'],
                 'valor_meta_mes': g['valor_meta_mes'],
                 'falta_pago': g['falta_pago'],
+                'encerrado_manualmente': g['encerrado_manualmente'],
             }
             for g in faturas_por_mes
         ]),
+        'competencias_encerradas_json': json.dumps(sorted(comp_encerradas_c)),
         'faturas_json': json.dumps(faturas_list),
         'total_faturas': len(faturas_list),
         'total_meses_faturados': len(faturas_por_mes),
@@ -1613,6 +1641,11 @@ def validar_limites_fatura(contrato, valor_fatura, status_fatura, empenhos_vincu
         comp_raw = (competencia or '').strip()
         comp_key = parse_competencia_ym(comp_raw) or comp_raw.lower()
         if comp_key:
+            if not fatura_excluir_id and comp_key in _normalizar_competencias_encerradas(contrato):
+                return (
+                    f'A competência {comp_raw or comp_key} já foi finalizada manualmente como paga. '
+                    f'Reabra o mês caso precise lançar novas faturas.'
+                )
             outras_ativas_qs = contrato.faturas.exclude(status=StatusFaturaContrato.GLOSADA)
             if fatura_excluir_id and str(fatura_excluir_id).isdigit():
                 outras_ativas_qs = outras_ativas_qs.exclude(id=int(fatura_excluir_id))
@@ -1896,6 +1929,82 @@ def salvar_fatura_contrato_api(request, contrato_id):
         return JsonResponse({'success': True, 'message': msg, 'fatura_id': fatura.id})
     except Exception as e:
         return JsonResponse({'success': False, 'error': f'Erro ao salvar fatura: {str(e)}'}, status=500)
+
+
+@login_required
+@gestao_contratual_required
+@require_POST
+def finalizar_competencia_contrato_api(request, contrato_id):
+    """
+    Finaliza (declara como paga/encerrada manualmente) ou reabre uma competência mensal do contrato.
+    Útil para pagamentos com glosa/desconto em que o valor pago é inferior ao valor mensal integral,
+    evitando que o mês permaneça em amarelo (parcial) ou gere alerta em aberto.
+    """
+    try:
+        contrato = get_object_or_404(Contrato, id=contrato_id)
+        if request.content_type and 'application/json' in request.content_type:
+            data = json.loads(request.body or '{}')
+        else:
+            data = request.POST
+
+        competencia = (data.get('competencia') or '').strip()
+        if not competencia:
+            return JsonResponse({'success': False, 'error': 'Competência não informada.'}, status=400)
+
+        finalizar = str(data.get('finalizar', 'true')).strip().lower() in ('1', 'true', 'on', 'sim')
+        marcar_faturas_pagas = str(data.get('marcar_faturas_pagas', 'true')).strip().lower() in ('1', 'true', 'on', 'sim')
+
+        comp_key = parse_competencia_ym(competencia) or competencia.strip().lower()
+        comp_display = format_competencia_br(comp_key)[0] if (comp_key and '-' in comp_key and len(comp_key) == 7) else competencia
+
+        with transaction.atomic():
+            atuais = _normalizar_competencias_encerradas(contrato)
+            faturas_marcadas = 0
+            if finalizar:
+                if marcar_faturas_pagas:
+                    fats_comp = [
+                        f for f in contrato.faturas.filter(
+                            status__in=[StatusFaturaContrato.PENDENTE, StatusFaturaContrato.ATESTADA]
+                        )
+                        if (parse_competencia_ym(f.competencia) or (f.competencia or '').strip().lower()) == comp_key
+                    ]
+                    for f in fats_comp:
+                        erro_lim = validar_limites_fatura(
+                            contrato=contrato,
+                            valor_fatura=f.valor,
+                            status_fatura=StatusFaturaContrato.PAGA,
+                            empenhos_vinculados_limpos=normalizar_empenhos_fatura(f),
+                            fatura_excluir_id=f.id,
+                            competencia=f.competencia,
+                        )
+                        if erro_lim:
+                            return JsonResponse({'success': False, 'error': erro_lim}, status=400)
+                        f.status = StatusFaturaContrato.PAGA
+                        if not f.data_pagamento:
+                            f.data_pagamento = timezone.localdate()
+                        f.save(update_fields=['status', 'data_pagamento', 'atualizado_em'])
+                        faturas_marcadas += 1
+
+                atuais.add(comp_key)
+                contrato.competencias_encerradas = sorted(atuais)
+                contrato.save(update_fields=['competencias_encerradas', 'atualizado_em'])
+                extra = f' ({faturas_marcadas} fatura(s) marcada(s) como paga)' if faturas_marcadas > 0 else ''
+                msg = f'Competência {comp_display} finalizada e declarada como paga{extra}!'
+            else:
+                atuais.discard(comp_key)
+                contrato.competencias_encerradas = sorted(atuais)
+                contrato.save(update_fields=['competencias_encerradas', 'atualizado_em'])
+                msg = f'Competência {comp_display} reaberta com sucesso.'
+
+        messages.success(request, msg)
+        return JsonResponse({
+            'success': True,
+            'message': msg,
+            'finalizada': finalizar,
+            'competencia': comp_display,
+        })
+    except Exception as e:
+        return JsonResponse({'success': False, 'error': f'Erro ao atualizar competência: {str(e)}'}, status=500)
 
 
 @login_required

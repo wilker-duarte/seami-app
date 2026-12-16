@@ -272,7 +272,7 @@
                         {% elif m.status_mes == 'atrasado' %}background: #fff1f2; color: #be123c; border: 1.5px solid #fda4af;
                         {% else %}background: var(--bg-body); color: var(--text-secondary); border: 1px dashed var(--border-color);{% endif %}">
                         <span>{% if m.status_mes == 'pago' %}✅{% elif m.status_mes == 'pago_antecipado' %}💎{% elif m.status_mes == 'parcial' %}🌓{% elif m.status_mes == 'alerta_mes_atual' or m.status_mes == 'atrasado' %}🚨{% else %}🗓️{% endif %} {{ m.label }}</span>
-                        <span style="font-size: 9.5px; opacity: 0.9;">{% if m.posicao == 'atual' %}<strong>MÊS ATUAL</strong>{% elif m.status_mes == 'pago_antecipado' %}Antecipado{% elif m.status_mes == 'parcial' %}Parcial ({{ m.pct_pago_mes }}%){% elif m.esta_pago %}Pago{% elif m.status_mes == 'atrasado' %}Não pago{% else %}Previsto{% endif %}</span>
+                        <span style="font-size: 9.5px; opacity: 0.9;">{% if m.posicao == 'atual' %}<strong>MÊS ATUAL</strong>{% elif m.status_mes == 'pago_antecipado' %}Antecipado{% elif m.encerrado_manual %}Finalizado{% elif m.status_mes == 'parcial' %}Parcial ({{ m.pct_pago_mes }}%){% elif m.esta_pago %}Pago{% elif m.status_mes == 'atrasado' %}Não pago{% else %}Previsto{% endif %}</span>
                     </button>
                     {% endfor %}
                 </div>
@@ -324,7 +324,7 @@
                             <tr style="border-bottom: 1px solid var(--border-color); {% if emp.em_alerta %}background: rgba(254, 226, 226, 0.35);{% endif %}">
                                 <td style="padding: 9px 12px; font-weight: 800; color: #5b21b6;">
                                     {{ emp.numero_empenho }}
-                                    {% if emp.em_alerta %}<span style="margin-left: 4px; font-size: 10px; background: #fee2e2; color: #b91c1c; padding: 1px 6px; border-radius: 999px;">🚨 Alerta</span>{% endif %}
+                                    {% if emp.em_alerta %}<span style="margin-left: 4px; font-size: 10px; background: #fee2e2; color: #b91c1c; padding: 1px 6px; border-radius: 999px;" title="Valor utilizado ultrapassou o saldo do empenho">🚨 Excedido</span>{% endif %}
                                     {% if emp.observacao %}<div style="font-size: 11px; font-weight: 500; color: var(--text-secondary);">{{ emp.observacao }}</div>{% endif %}
                                 </td>
                                 <td style="padding: 9px 12px; font-size: 12px; font-weight: 600; color: #0f766e;">{{ emp.numero_processo|default:"-" }}</td>
@@ -410,7 +410,9 @@
                             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                                 <span style="font-size: 13px; font-weight: 800; color: var(--text-primary);">📅 {{ grp.competencia_display }}</span>
                                 <span style="font-size: 11px; color: var(--text-secondary); font-weight: 700;">({{ grp.qtd_notas }} nota{{ grp.qtd_notas|pluralize:"s" }})</span>
-                                {% if grp.status_pagamento_mes == 'completo' %}
+                                {% if grp.encerrado_manualmente %}
+                                <span style="font-size: 11px; font-weight: 800; background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7; padding: 2px 9px; border-radius: 999px;">✅ Mês Concluído / Pago ({{ grp.pct_pago_mes }}% · {{ grp.soma_pago_fmt }} de {{ grp.valor_meta_mes_fmt }} · Encerrado)</span>
+                                {% elif grp.status_pagamento_mes == 'completo' %}
                                 <span style="font-size: 11px; font-weight: 800; background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7; padding: 2px 9px; border-radius: 999px;">✅ Pago Completamente ({{ grp.pct_pago_mes }}% · {{ grp.soma_pago_fmt }} de {{ grp.valor_meta_mes_fmt }})</span>
                                 {% elif grp.status_pagamento_mes == 'parcial' %}
                                 <span style="font-size: 11px; font-weight: 800; background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; padding: 2px 9px; border-radius: 999px;">🌓 Pago Parcialmente ({{ grp.pct_pago_mes }}% · {{ grp.soma_pago_fmt }} de {{ grp.valor_meta_mes_fmt }} · Falta {{ grp.falta_pago_fmt }})</span>
@@ -418,15 +420,25 @@
                                 <span style="font-size: 11px; font-weight: 800; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 2px 9px; border-radius: 999px;">⏳ Em Aberto (R$ 0,00 pago de {{ grp.valor_meta_mes_fmt }} · Lançado: {{ grp.soma_lancado_fmt }})</span>
                                 {% endif %}
                             </div>
-                            <div style="display: flex; align-items: center; gap: 8px;">
-                                <div style="width: 105px; height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden;" title="{{ grp.pct_pago_mes }}% do valor mensal pago">
-                                    <div style="width: {{ grp.pct_pago_mes|unlocalize }}%; height: 100%; background: {% if grp.status_pagamento_mes == 'completo' %}#10b981{% elif grp.status_pagamento_mes == 'parcial' %}#f59e0b{% else %}#ef4444{% endif %}; border-radius: 999px;"></div>
+                            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                                <div style="width: 105px; height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden;" title="{% if grp.encerrado_manualmente %}Pagamentos do mês encerrados como concluídos ({{ grp.pct_pago_mes }}% pago){% else %}{{ grp.pct_pago_mes }}% do valor mensal pago{% endif %}">
+                                    <div style="width: {% if grp.encerrado_manualmente %}100{% else %}{{ grp.pct_pago_mes|unlocalize }}{% endif %}%; height: 100%; background: {% if grp.status_pagamento_mes == 'completo' %}#10b981{% elif grp.status_pagamento_mes == 'parcial' %}#f59e0b{% else %}#ef4444{% endif %}; border-radius: 999px;"></div>
                                 </div>
-                                {% if not grp.mes_completo_lancado %}
-                                <button type="button" onclick='abrirModalFatura({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ c.numero_empenho|escapejs }}", "{{ grp.falta_lancar_raw|escapejs }}", "{{ grp.competencia_input|escapejs }}")'
-                                    style="padding: 4px 9px; border-radius: 6px; border: 1px dashed #059669; background: #ecfdf5; color: #047857; font-size: 11px; font-weight: 700; cursor: pointer;">+ Completar ({{ grp.falta_lancar_fmt }})</button>
+                                {% if grp.encerrado_manualmente %}
+                                <span style="padding: 4px 9px; border-radius: 6px; border: 1px solid #6ee7b7; background: #ecfdf5; color: #047857; font-size: 11px; font-weight: 700;">🔒 Mês Encerrado</span>
+                                <button type="button" onclick='finalizarCompetenciaMes({{ c.id }}, "{{ grp.competencia_input|escapejs }}", false, "{{ grp.soma_pago_fmt|escapejs }}", "{{ grp.valor_meta_mes_fmt|escapejs }}")'
+                                    title="Reabrir esta competência para permitir novos lançamentos"
+                                    style="padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-secondary); font-size: 11px; font-weight: 700; cursor: pointer;">↺ Reabrir</button>
                                 {% else %}
-                                <span style="padding: 4px 9px; border-radius: 6px; border: 1px solid #a7f3d0; background: #ecfdf5; color: #047857; font-size: 11px; font-weight: 700;" title="Valor mensal integral já lançado para esta competência">✅ Limite do mês atingido</span>
+                                    {% if not grp.mes_completo_lancado %}
+                                    <button type="button" onclick='abrirModalFatura({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ c.numero_empenho|escapejs }}", "{{ grp.falta_lancar_raw|escapejs }}", "{{ grp.competencia_input|escapejs }}")'
+                                        style="padding: 4px 9px; border-radius: 6px; border: 1px dashed #059669; background: #ecfdf5; color: #047857; font-size: 11px; font-weight: 700; cursor: pointer;">+ Completar ({{ grp.falta_lancar_fmt }})</button>
+                                    {% else %}
+                                    <span style="padding: 4px 9px; border-radius: 6px; border: 1px solid #a7f3d0; background: #ecfdf5; color: #047857; font-size: 11px; font-weight: 700;" title="Valor mensal integral já lançado para esta competência">✅ Limite do mês atingido</span>
+                                    {% endif %}
+                                    <button type="button" onclick='finalizarCompetenciaMes({{ c.id }}, "{{ grp.competencia_input|escapejs }}", true, "{{ grp.soma_pago_fmt|escapejs }}", "{{ grp.valor_meta_mes_fmt|escapejs }}")'
+                                        title="Encerrar os pagamentos deste mês e declará-lo como concluído com sucesso (inclusive em casos de glosa ou desconto)"
+                                        style="padding: 4px 10px; border-radius: 6px; border: none; background: #059669; color: #ffffff; font-size: 11px; font-weight: 700; cursor: pointer;">✅ Encerrar Mês</button>
                                 {% endif %}
                             </div>
                         </div>
@@ -822,6 +834,7 @@
     const CONTRATO_EMPENHOS_OPCOES = JSON.parse('{{ c.empenhos_opcoes_json|default:"[]"|escapejs }}' || '[]');
     const CONTRATO_FATURAS_LIST = JSON.parse('{{ c.faturas_json|default:"[]"|escapejs }}' || '[]');
     const CONTRATO_FATURAS_MES = JSON.parse('{{ c.faturas_por_mes_json|default:"[]"|escapejs }}' || '[]');
+    const CONTRATO_COMPETENCIAS_ENCERRADAS = JSON.parse('{{ c.competencias_encerradas_json|default:"[]"|escapejs }}' || '[]');
 
     // Empenhos (adição múltipla simultânea + edição individual com relação dinâmica ao contrato)
     let _empenhoLoteCompPadrao = '{{ today_ym }}';
@@ -1270,6 +1283,11 @@
         const tol = 0.01;
 
         if (statusNota !== 'glosada') {
+            const compKeyCheck = _normalizarCompYM(comp);
+            if (!fatIdAtual && compKeyCheck && CONTRATO_COMPETENCIAS_ENCERRADAS.includes(compKeyCheck)) {
+                erros.push(`⛔ A competência ${comp} já foi finalizada manualmente como paga. Reabra o mês para lançar novas faturas.`);
+            }
+
             // 1. Limite mensal do contrato na competência
             if (CONTRATO_VALOR_MENSAL > 0 && valNota > 0) {
                 if (valNota > CONTRATO_VALOR_MENSAL + tol) {
@@ -1402,13 +1420,21 @@
             return;
         }
 
+        const estaFinalizadoMes = Boolean(compKey && CONTRATO_COMPETENCIAS_ENCERRADAS.includes(compKey));
+
         let html = `
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-                <span style="font-size: 12px; font-weight: 800; color: var(--text-primary);">📅 Competência ${_escAttr(comp || '-')}</span>
-                <button type="button" onclick="trocarParaModalEmpenhoDoMes()"
-                    style="padding: 4px 9px; border-radius: 6px; border: 1px dashed #8b5cf6; background: #f5f3ff; color: #6d28d9; font-size: 11px; font-weight: 700; cursor: pointer;">
-                    🏦 Lançar Empenho neste mês
-                </button>
+                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                    <span style="font-size: 12px; font-weight: 800; color: var(--text-primary);">📅 Competência ${_escAttr(comp || '-')}</span>
+                    ${estaFinalizadoMes ? '<span style="font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7;">🔒 Finalizado</span>' : ''}
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                    ${estaFinalizadoMes ? `<button type="button" onclick="reabrirCompetenciaDoModal()" style="padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-secondary); font-size: 11px; font-weight: 700; cursor: pointer;">↺ Reabrir mês</button>` : ''}
+                    <button type="button" onclick="trocarParaModalEmpenhoDoMes()"
+                        style="padding: 4px 9px; border-radius: 6px; border: 1px dashed #8b5cf6; background: #f5f3ff; color: #6d28d9; font-size: 11px; font-weight: 700; cursor: pointer;">
+                        🏦 Lançar Empenho neste mês
+                    </button>
+                </div>
             </div>
         `;
 
@@ -1545,6 +1571,32 @@
         const data = await resp.json();
         if (data.success) { fecharModalFatura(); showGCToast(data.message, true); setTimeout(() => window.location.reload(), 400); }
         else { alert('Erro: ' + (data.error || 'Falha ao salvar fatura.')); }
+    }
+
+    async function finalizarCompetenciaMes(contratoId, compInput, finalizar = true, somaPagoFmt = '', metaMesFmt = '') {
+        const msgConfirm = finalizar
+            ? `Encerrar os pagamentos da competência ${compInput} como concluídos com sucesso?\n\nPago atualmente: ${somaPagoFmt || 'R$ 0,00'} de ${metaMesFmt || '-'}.\nO mês será declarado como concluído/pago (mesmo se pago parcialmente com glosa ou desconto), deixando de aparecer como parcial ou em aberto.\nFaturas ainda pendentes ou atestadas desta competência também serão marcadas como pagas.`
+            : `Deseja reabrir a competência ${compInput}?\n\nO mês voltará ao acompanhamento automático e aceitará novos lançamentos de faturas.`;
+        if (!confirm(msgConfirm)) return;
+        const resp = await fetch(`/gestao-contratual/contratos/${contratoId}/competencias/finalizar/`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}" },
+            body: JSON.stringify({ competencia: compInput, finalizar: finalizar, marcar_faturas_pagas: true })
+        });
+        const data = await resp.json();
+        if (data.success) {
+            showGCToast(data.message, true);
+            setTimeout(() => window.location.reload(), 350);
+        } else {
+            alert('Erro: ' + (data.error || 'Falha ao atualizar competência.'));
+        }
+    }
+
+    function reabrirCompetenciaDoModal() {
+        const contratoId = document.getElementById('fatura-contrato-id')?.value || '{{ c.id }}';
+        const comp = (document.getElementById('fatura-competencia')?.value || '').trim();
+        if (!comp) return;
+        finalizarCompetenciaMes(contratoId, comp, false, '', '');
     }
 
     async function alterarStatusFatura(fatId, novoStatus) {

@@ -1848,6 +1848,11 @@ class Contrato(models.Model):
         default='',
         verbose_name='Observações'
     )
+    competencias_encerradas = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name='Competências Finalizadas Manualmente (YYYY-MM)'
+    )
     registrado_por = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
