@@ -224,20 +224,22 @@
                 <span style="font-weight: 800; color: #047857;">{{ c.meses_pagos_count }} de {{ c.total_meses }} meses pagos ({{ c.pct_meses_pagos }}%)</span>
                 <span style="font-size: 11px; color: var(--text-secondary);">Clique em qualquer mês para lançar fatura ou gerenciar o mês</span>
             </div>
-            <div style="display: grid; grid-template-columns: repeat({{ c.total_meses|default:12 }}, minmax(8px, 1fr)); gap: 4px; padding: 4px 0;">
-                {% for m in c.cronograma_meses %}
-                <button type="button"
-                    onclick='abrirModalMesContrato({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ m.ym }}", "{{ m.mm_yyyy|escapejs }}", "{{ m.label|escapejs }}", "{{ m.valor_falta_lancar_raw|escapejs }}")'
-                    class="gc-month-seg {% if m.status_mes == 'alerta_mes_atual' %}gc-pulse-alert{% endif %}"
-                    title="{{ m.mm_yyyy }} — {{ m.status_mes_label }} | Pago: {{ m.valor_pago_fmt }} / {{ m.valor_previsto_fmt }}"
-                    style="height: 24px; border-radius: 5px; border: none; cursor: pointer; transition: transform 0.15s ease;
-                    {% if m.status_mes == 'pago' %}background: linear-gradient(180deg, #10b981, #059669);
-                    {% elif m.status_mes == 'pago_antecipado' %}background: linear-gradient(180deg, #38bdf8, #0284c7);
-                    {% elif m.status_mes == 'parcial' %}background: linear-gradient(180deg, #fbbf24, #d97706);
-                    {% elif m.status_mes == 'alerta_mes_atual' %}background: linear-gradient(180deg, #ef4444, #dc2626); outline: 2px solid #991b1b;
-                    {% elif m.status_mes == 'atrasado' %}background: linear-gradient(180deg, #fb7185, #e11d48);
-                    {% else %}background: #cbd5e1; opacity: 0.65;{% endif %}"></button>
-                {% endfor %}
+            <div style="overflow-x: auto; padding-bottom: 2px;">
+                <div style="display: grid; grid-template-columns: repeat({{ c.total_meses|default:12 }}, minmax(4px, 1fr)); gap: {% if c.total_meses > 36 %}2px{% else %}4px{% endif %}; padding: 4px 0;">
+                    {% for m in c.cronograma_meses %}
+                    <button type="button"
+                        onclick='abrirModalMesContrato({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ m.ym }}", "{{ m.mm_yyyy|escapejs }}", "{{ m.label|escapejs }}", "{{ m.valor_falta_lancar_raw|escapejs }}")'
+                        class="gc-month-seg {% if m.status_mes == 'alerta_mes_atual' %}gc-pulse-alert{% endif %}"
+                        title="{{ m.mm_yyyy }} — {{ m.status_mes_label }} | Pago: {{ m.valor_pago_fmt }} / {{ m.valor_previsto_fmt }}"
+                        style="height: 24px; border-radius: {% if c.total_meses > 36 %}3px{% else %}5px{% endif %}; border: none; cursor: pointer; transition: transform 0.15s ease;
+                        {% if m.status_mes == 'pago' %}background: linear-gradient(180deg, #10b981, #059669);
+                        {% elif m.status_mes == 'pago_antecipado' %}background: linear-gradient(180deg, #38bdf8, #0284c7);
+                        {% elif m.status_mes == 'parcial' %}background: linear-gradient(180deg, #fbbf24, #d97706);
+                        {% elif m.status_mes == 'alerta_mes_atual' %}background: linear-gradient(180deg, #ef4444, #dc2626); outline: 2px solid #991b1b;
+                        {% elif m.status_mes == 'atrasado' %}background: linear-gradient(180deg, #fb7185, #e11d48);
+                        {% else %}background: #cbd5e1; opacity: 0.65;{% endif %}"></button>
+                    {% endfor %}
+                </div>
             </div>
         </div>
     </div>
@@ -245,12 +247,13 @@
     <!-- 3 SEÇÕES EXPANSÍVEIS (MESES, EMPENHOS, FATURAS AGRUPADAS) -->
     <div style="display: flex; flex-direction: column; gap: 10px;">
 
-        <!-- 1. MESES DO CONTRATO -->
+        <!-- 1. MESES DO CONTRATO (AGRUPADOS POR ANO EM SEÇÕES RECOLHÍVEIS) -->
         <div style="border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-card); overflow: hidden; box-shadow: var(--shadow-sm);">
             <button type="button" class="gc-acc-trigger" onclick="toggleAccordion('meses', this)" aria-expanded="true">
                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                     <span class="gc-acc-chevron">▸</span>
-                    <span style="font-size: 13.5px; font-weight: 800; color: var(--text-primary);">📅 Meses do Contrato (até o final da vigência)</span>
+                    <span style="font-size: 13.5px; font-weight: 800; color: var(--text-primary);">📅 Meses do Contrato (por Ano de Vigência)</span>
+                    <span style="font-size: 11px; font-weight: 700; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 2px 9px; border-radius: 999px;">{{ c.total_anos_contrato }} ano{{ c.total_anos_contrato|pluralize:"s" }}</span>
                     <span style="font-size: 11px; font-weight: 700; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 2px 9px; border-radius: 999px;">{{ c.meses_pagos_count }}/{{ c.total_meses }} pago(s)</span>
                     {% if c.meses_pagos_depois_count > 0 %}<span style="font-size: 11px; font-weight: 700; background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; padding: 2px 9px; border-radius: 999px;">💎 {{ c.meses_pagos_depois_count }} antecipado(s)</span>{% endif %}
                     {% if c.total_alertas > 0 %}<span style="font-size: 11px; font-weight: 800; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 2px 9px; border-radius: 999px;">🚨 {{ c.total_alertas }} alerta(s)</span>{% endif %}
@@ -258,22 +261,55 @@
                 <span style="font-size: 11.5px; color: var(--text-secondary); font-weight: 600;">Clique para expandir/recolher</span>
             </button>
             <div id="det-acc-meses" style="display: block; padding: 14px 18px; border-top: 1px solid var(--border-color);">
-                <div style="font-size: 11.5px; color: var(--text-secondary); margin-bottom: 10px;">Clique em qualquer mês abaixo para lançar a <strong>Fatura / NF</strong> da competência, editar notas já lançadas ou cadastrar empenho.</div>
-                <div style="display: flex; flex-wrap: wrap; gap: 7px;">
-                    {% for m in c.cronograma_meses %}
-                    <button type="button"
-                        onclick='abrirModalMesContrato({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ m.ym }}", "{{ m.mm_yyyy|escapejs }}", "{{ m.label|escapejs }}", "{{ m.valor_falta_lancar_raw|escapejs }}")'
-                        title="{{ m.mm_yyyy }} — {{ m.status_mes_label }} | Pago: {{ m.valor_pago_fmt }} / Previsto: {{ m.valor_previsto_fmt }}{% if m.empenhos_nums %} | Empenhos: {{ m.empenhos_nums|join:', ' }}{% endif %}"
-                        style="padding: 6px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 700; cursor: pointer; display: inline-flex; flex-direction: column; align-items: center; min-width: 78px;
-                        {% if m.status_mes == 'pago' %}background: #ecfdf5; color: #047857; border: 1.5px solid #6ee7b7;
-                        {% elif m.status_mes == 'pago_antecipado' %}background: #e0f2fe; color: #0369a1; border: 1.5px solid #7dd3fc;
-                        {% elif m.status_mes == 'parcial' %}background: #fffbeb; color: #b45309; border: 1.5px solid #fbbf24;
-                        {% elif m.status_mes == 'alerta_mes_atual' %}background: #fef2f2; color: #b91c1c; border: 2px solid #dc2626; box-shadow: 0 0 0 2px rgba(220,38,38,0.12);
-                        {% elif m.status_mes == 'atrasado' %}background: #fff1f2; color: #be123c; border: 1.5px solid #fda4af;
-                        {% else %}background: var(--bg-body); color: var(--text-secondary); border: 1px dashed var(--border-color);{% endif %}">
-                        <span>{% if m.status_mes == 'pago' %}✅{% elif m.status_mes == 'pago_antecipado' %}💎{% elif m.status_mes == 'parcial' %}🌓{% elif m.status_mes == 'alerta_mes_atual' or m.status_mes == 'atrasado' %}🚨{% else %}🗓️{% endif %} {{ m.label }}</span>
-                        <span style="font-size: 9.5px; opacity: 0.9;">{% if m.posicao == 'atual' %}<strong>MÊS ATUAL</strong>{% elif m.status_mes == 'pago_antecipado' %}Antecipado{% elif m.encerrado_manual %}Finalizado{% elif m.status_mes == 'parcial' %}Parcial ({{ m.pct_pago_mes }}%){% elif m.esta_pago %}Pago{% elif m.status_mes == 'atrasado' %}Não pago{% else %}Previsto{% endif %}</span>
-                    </button>
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+                    <span style="font-size: 11.5px; color: var(--text-secondary);">Clique em um ano para expandir os meses ou em qualquer mês para lançar/editar a <strong>Fatura / NF</strong> da competência.</span>
+                    {% if c.cronograma_por_ano|length > 1 %}
+                    <div style="display: flex; gap: 6px;">
+                        <button type="button" onclick="toggleTodosAnos('meses', true)" style="padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-body); color: var(--text-secondary); font-size: 11px; font-weight: 700; cursor: pointer;">▾ Expandir anos</button>
+                        <button type="button" onclick="toggleTodosAnos('meses', false)" style="padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-body); color: var(--text-secondary); font-size: 11px; font-weight: 700; cursor: pointer;">▸ Recolher anos</button>
+                    </div>
+                    {% endif %}
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 8px;">
+                    {% for ano_grp in c.cronograma_por_ano %}
+                    <div class="gc-year-card" style="border: 1px solid {% if ano_grp.is_ano_atual %}#93c5fd{% elif ano_grp.total_alertas > 0 %}#fca5a5{% else %}var(--border-color){% endif %}; border-radius: 8px; overflow: hidden; background: var(--bg-card);">
+                        <button type="button" class="gc-year-trigger" data-year-group="meses" onclick="toggleYearAccordion('meses-ano-{{ ano_grp.ano }}', this)" aria-expanded="{% if ano_grp.expandido_padrao %}true{% else %}false{% endif %}"
+                            style="width: 100%; padding: 9px 13px; border: none; background: {% if ano_grp.is_ano_atual %}rgba(37,99,235,0.06){% elif ano_grp.total_alertas > 0 %}rgba(239,68,68,0.05){% else %}var(--bg-body){% endif %}; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; cursor: pointer; text-align: left;">
+                            <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap;">
+                                <span class="gc-acc-chevron">▸</span>
+                                <span style="font-size: 13px; font-weight: 800; color: var(--text-primary);">🗓️ {{ ano_grp.ano }}</span>
+                                {% if ano_grp.is_ano_atual %}<span style="font-size: 10px; font-weight: 800; background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; padding: 1px 7px; border-radius: 999px;">ANO ATUAL</span>{% endif %}
+                                <span style="font-size: 11px; font-weight: 700; background: {% if ano_grp.meses_pagos == ano_grp.total_meses and ano_grp.total_meses > 0 %}#ecfdf5; color: #047857; border: 1px solid #6ee7b7;{% else %}var(--bg-card); color: var(--text-secondary); border: 1px solid var(--border-color);{% endif %} padding: 2px 8px; border-radius: 999px;">{{ ano_grp.meses_pagos }}/{{ ano_grp.total_meses }} pago(s)</span>
+                                {% if ano_grp.meses_antecipados > 0 %}<span style="font-size: 10.5px; font-weight: 700; background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; padding: 1px 7px; border-radius: 999px;">💎 {{ ano_grp.meses_antecipados }} antecipado(s)</span>{% endif %}
+                                {% if ano_grp.total_alertas > 0 %}<span style="font-size: 10.5px; font-weight: 800; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 1px 7px; border-radius: 999px;">🚨 {{ ano_grp.total_alertas }} alerta(s)</span>{% endif %}
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <span style="font-size: 11.5px; font-weight: 700; color: var(--text-secondary);">{{ ano_grp.soma_pago_fmt }} / {{ ano_grp.soma_previsto_fmt }}</span>
+                                <div style="width: 78px; height: 7px; background: #e2e8f0; border-radius: 999px; overflow: hidden;" title="{{ ano_grp.pct_meses_pagos }}% dos meses do ano pagos">
+                                    <div style="width: {{ ano_grp.pct_meses_pagos|unlocalize }}%; height: 100%; background: {% if ano_grp.meses_pagos == ano_grp.total_meses and ano_grp.total_meses > 0 %}#10b981{% elif ano_grp.meses_pagos > 0 %}#3b82f6{% else %}#cbd5e1{% endif %}; border-radius: 999px;"></div>
+                                </div>
+                            </div>
+                        </button>
+                        <div id="meses-ano-{{ ano_grp.ano }}" data-year-body="meses" style="display: {% if ano_grp.expandido_padrao %}block{% else %}none{% endif %}; padding: 11px 13px; border-top: 1px solid var(--border-color);">
+                            <div style="display: flex; flex-wrap: wrap; gap: 7px;">
+                                {% for m in ano_grp.meses %}
+                                <button type="button"
+                                    onclick='abrirModalMesContrato({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ m.ym }}", "{{ m.mm_yyyy|escapejs }}", "{{ m.label|escapejs }}", "{{ m.valor_falta_lancar_raw|escapejs }}")'
+                                    title="{{ m.mm_yyyy }} — {{ m.status_mes_label }} | Pago: {{ m.valor_pago_fmt }} / Previsto: {{ m.valor_previsto_fmt }}{% if m.empenhos_nums %} | Empenhos: {{ m.empenhos_nums|join:', ' }}{% endif %}"
+                                    style="padding: 6px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 700; cursor: pointer; display: inline-flex; flex-direction: column; align-items: center; min-width: 78px;
+                                    {% if m.status_mes == 'pago' %}background: #ecfdf5; color: #047857; border: 1.5px solid #6ee7b7;
+                                    {% elif m.status_mes == 'pago_antecipado' %}background: #e0f2fe; color: #0369a1; border: 1.5px solid #7dd3fc;
+                                    {% elif m.status_mes == 'parcial' %}background: #fffbeb; color: #b45309; border: 1.5px solid #fbbf24;
+                                    {% elif m.status_mes == 'alerta_mes_atual' %}background: #fef2f2; color: #b91c1c; border: 2px solid #dc2626; box-shadow: 0 0 0 2px rgba(220,38,38,0.12);
+                                    {% elif m.status_mes == 'atrasado' %}background: #fff1f2; color: #be123c; border: 1.5px solid #fda4af;
+                                    {% else %}background: var(--bg-body); color: var(--text-secondary); border: 1px dashed var(--border-color);{% endif %}">
+                                    <span>{% if m.status_mes == 'pago' %}✅{% elif m.status_mes == 'pago_antecipado' %}💎{% elif m.status_mes == 'parcial' %}🌓{% elif m.status_mes == 'alerta_mes_atual' or m.status_mes == 'atrasado' %}🚨{% else %}🗓️{% endif %} {{ m.label }}</span>
+                                    <span style="font-size: 9.5px; opacity: 0.9;">{% if m.posicao == 'atual' %}<strong>MÊS ATUAL</strong>{% elif m.status_mes == 'pago_antecipado' %}Antecipado{% elif m.encerrado_manual %}Finalizado{% elif m.status_mes == 'parcial' %}Parcial ({{ m.pct_pago_mes }}%){% elif m.esta_pago %}Pago{% elif m.status_mes == 'atrasado' %}Não pago{% else %}Previsto{% endif %}</span>
+                                </button>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
                     {% endfor %}
                 </div>
             </div>
@@ -385,124 +421,194 @@
             </div>
         </div>
 
-        <!-- 3. FATURAS / NOTAS FISCAIS (RELAÇÃO COM VALOR MENSAL + MÚLTIPLOS EMPENHOS POR NOTA) -->
+        <!-- 3. FATURAS / NOTAS FISCAIS (ORGANIZADAS POR ANO EM SEÇÕES RECOLHÍVEIS + BUSCA) -->
         <div style="border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-card); overflow: hidden; box-shadow: var(--shadow-sm);">
             <button type="button" class="gc-acc-trigger" onclick="toggleAccordion('faturas', this)" aria-expanded="true">
                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                     <span class="gc-acc-chevron">▸</span>
-                    <span style="font-size: 13.5px; font-weight: 800; color: #047857;">🧾 Faturas / Notas Fiscais (Relação Mensal: Parcial ou Completo)</span>
+                    <span style="font-size: 13.5px; font-weight: 800; color: #047857;">🧾 Faturas / Notas Fiscais (Organizadas por Ano)</span>
                     <span style="font-size: 11px; font-weight: 700; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 2px 9px; border-radius: 999px;">{{ c.total_faturas }} nota(s) &middot; {{ c.faturas_pagas }} paga(s) &middot; {{ c.soma_faturas_fmt }}</span>
+                    <span style="font-size: 11px; font-weight: 700; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 2px 9px; border-radius: 999px;">{{ c.faturas_por_ano|length }} ano{{ c.faturas_por_ano|length|pluralize:"s" }}</span>
                 </div>
                 <span style="font-size: 11.5px; color: var(--text-secondary); font-weight: 600;">Clique para expandir/recolher</span>
             </button>
             <div id="det-acc-faturas" style="display: block; padding: 14px 18px; border-top: 1px solid var(--border-color);">
-                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;">
-                    <span style="font-size: 12px; color: var(--text-secondary);">Faturas pagas no mês são comparadas automaticamente ao valor mensal devido (<strong>{{ c.valor_mensal_fmt }}</strong>), indicando pagamento <strong>Parcial</strong> ou <strong>Completo</strong>. Uma única nota pode ser vinculada a 2 ou mais empenhos.</span>
-                    <button type="button" onclick='abrirModalFatura({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ c.numero_empenho|escapejs }}", "{{ c.valor_mensal_raw|escapejs }}")'
-                        style="padding: 6px 13px; border-radius: 7px; border: 1px solid #6ee7b7; background: #ecfdf5; color: #047857; font-size: 12px; font-weight: 700; cursor: pointer;">+ Nova Fatura / NF</button>
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 260px;">
+                        <input type="text" id="faturas-busca-input" oninput="filtrarFaturasPorBusca()" placeholder="🔍 Buscar por nº da nota, processo, empenho, competência ou ano..."
+                            style="flex: 1; min-width: 220px; max-width: 420px; padding: 7px 12px; border-radius: 7px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 12px; color: var(--text-primary); box-sizing: border-box;">
+                        <select id="faturas-filtro-ano" onchange="filtrarFaturasPorBusca()"
+                            style="padding: 7px 10px; border-radius: 7px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 12px; font-weight: 700; color: var(--text-primary); cursor: pointer;">
+                            <option value="">Todos os anos ({{ c.faturas_por_ano|length }})</option>
+                            {% for ano_opt in c.faturas_por_ano %}
+                            <option value="{{ ano_opt.ano }}">{{ ano_opt.ano }} ({{ ano_opt.qtd_notas }} nota{{ ano_opt.qtd_notas|pluralize:"s" }})</option>
+                            {% endfor %}
+                        </select>
+                        <span id="faturas-busca-resumo" style="display: none; font-size: 11.5px; font-weight: 700; color: #1d4ed8; background: #eff6ff; border: 1px solid #bfdbfe; padding: 3px 9px; border-radius: 999px;"></span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                        {% if c.faturas_por_ano|length > 1 %}
+                        <button type="button" onclick="toggleTodosAnos('faturas', true)" style="padding: 5px 9px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-body); color: var(--text-secondary); font-size: 11px; font-weight: 700; cursor: pointer;">▾ Expandir anos</button>
+                        <button type="button" onclick="toggleTodosAnos('faturas', false)" style="padding: 5px 9px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-body); color: var(--text-secondary); font-size: 11px; font-weight: 700; cursor: pointer;">▸ Recolher anos</button>
+                        {% endif %}
+                        <button type="button" onclick='abrirModalFatura({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ c.numero_empenho|escapejs }}", "{{ c.valor_mensal_raw|escapejs }}")'
+                            style="padding: 6px 13px; border-radius: 7px; border: 1px solid #6ee7b7; background: #ecfdf5; color: #047857; font-size: 12px; font-weight: 700; cursor: pointer;">+ Nova Fatura / NF</button>
+                    </div>
                 </div>
 
-                {% if c.faturas_por_mes %}
-                <div style="display: flex; flex-direction: column; gap: 12px;">
-                    {% for grp in c.faturas_por_mes %}
-                    <div style="border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden;">
-                        <div style="padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--border-color); background: {% if grp.status_pagamento_mes == 'completo' %}rgba(16,185,129,0.08){% elif grp.status_pagamento_mes == 'parcial' %}rgba(245,158,11,0.08){% else %}rgba(100,116,139,0.06){% endif %};">
+                <div style="font-size: 11.5px; color: var(--text-secondary); margin-bottom: 12px;">
+                    Faturas pagas em cada mês são comparadas ao valor mensal devido (<strong>{{ c.valor_mensal_fmt }}</strong>). Cada ano da vigência fica agrupado em sua própria seção recolhível para facilitar a navegação em contratos longos.
+                </div>
+
+                {% if c.faturas_por_ano %}
+                <div id="faturas-anos-container" style="display: flex; flex-direction: column; gap: 10px;">
+                    {% for ano_grp in c.faturas_por_ano %}
+                    <div class="gc-fat-year-card" data-ano="{{ ano_grp.ano }}" data-default-open="{% if ano_grp.expandido_padrao %}1{% else %}0{% endif %}"
+                        style="border: 1px solid {% if ano_grp.is_ano_atual %}#6ee7b7{% elif ano_grp.total_alertas > 0 %}#fca5a5{% else %}var(--border-color){% endif %}; border-radius: 9px; overflow: hidden; background: var(--bg-card);">
+                        <div class="gc-year-trigger" data-year-group="faturas" role="button" tabindex="0"
+                            onclick="toggleYearAccordion('faturas-ano-{{ ano_grp.ano }}', this)"
+                            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault(); toggleYearAccordion('faturas-ano-{{ ano_grp.ano }}', this);}"
+                            aria-expanded="{% if ano_grp.expandido_padrao %}true{% else %}false{% endif %}"
+                            style="width: 100%; padding: 10px 14px; background: {% if ano_grp.is_ano_atual %}rgba(16,185,129,0.07){% elif ano_grp.total_alertas > 0 %}rgba(239,68,68,0.05){% else %}var(--bg-body){% endif %}; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; cursor: pointer; box-sizing: border-box;">
                             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                                <span style="font-size: 13px; font-weight: 800; color: var(--text-primary);">📅 {{ grp.competencia_display }}</span>
-                                <span style="font-size: 11px; color: var(--text-secondary); font-weight: 700;">({{ grp.qtd_notas }} nota{{ grp.qtd_notas|pluralize:"s" }})</span>
-                                {% if grp.encerrado_manualmente %}
-                                <span style="font-size: 11px; font-weight: 800; background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7; padding: 2px 9px; border-radius: 999px;">✅ Mês Concluído / Pago ({{ grp.pct_pago_mes }}% · {{ grp.soma_pago_fmt }} de {{ grp.valor_meta_mes_fmt }} · Encerrado)</span>
-                                {% elif grp.status_pagamento_mes == 'completo' %}
-                                <span style="font-size: 11px; font-weight: 800; background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7; padding: 2px 9px; border-radius: 999px;">✅ Pago Completamente ({{ grp.pct_pago_mes }}% · {{ grp.soma_pago_fmt }} de {{ grp.valor_meta_mes_fmt }})</span>
-                                {% elif grp.status_pagamento_mes == 'parcial' %}
-                                <span style="font-size: 11px; font-weight: 800; background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; padding: 2px 9px; border-radius: 999px;">🌓 Pago Parcialmente ({{ grp.pct_pago_mes }}% · {{ grp.soma_pago_fmt }} de {{ grp.valor_meta_mes_fmt }} · Falta {{ grp.falta_pago_fmt }})</span>
+                                <span class="gc-acc-chevron">▸</span>
+                                <span style="font-size: 13.5px; font-weight: 800; color: var(--text-primary);">📁 Ano {{ ano_grp.ano }}</span>
+                                {% if ano_grp.is_ano_atual %}<span style="font-size: 10px; font-weight: 800; background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; padding: 1px 7px; border-radius: 999px;">ANO ATUAL</span>{% endif %}
+                                {% if ano_grp.qtd_notas > 0 %}
+                                <span style="font-size: 11px; font-weight: 700; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 2px 8px; border-radius: 999px;">{{ ano_grp.qtd_notas }} nota{{ ano_grp.qtd_notas|pluralize:"s" }} · {{ ano_grp.qtd_pagas }} paga{{ ano_grp.qtd_pagas|pluralize:"s" }}</span>
                                 {% else %}
-                                <span style="font-size: 11px; font-weight: 800; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 2px 9px; border-radius: 999px;">⏳ Em Aberto (R$ 0,00 pago de {{ grp.valor_meta_mes_fmt }} · Lançado: {{ grp.soma_lancado_fmt }})</span>
+                                <span style="font-size: 11px; font-weight: 700; background: var(--bg-card); color: var(--text-secondary); border: 1px solid var(--border-color); padding: 2px 8px; border-radius: 999px;">Sem notas lançadas</span>
                                 {% endif %}
+                                <span style="font-size: 11px; font-weight: 700; color: var(--text-secondary);">{{ ano_grp.meses_pagos_vigencia }}/{{ ano_grp.total_meses_vigencia }} mês(es) pago(s)</span>
+                                {% if ano_grp.total_alertas > 0 %}<span style="font-size: 10.5px; font-weight: 800; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 1px 7px; border-radius: 999px;">🚨 {{ ano_grp.total_alertas }} alerta(s)</span>{% endif %}
                             </div>
-                            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                                <div style="width: 105px; height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden;" title="{% if grp.encerrado_manualmente %}Pagamentos do mês encerrados como concluídos ({{ grp.pct_pago_mes }}% pago){% else %}{{ grp.pct_pago_mes }}% do valor mensal pago{% endif %}">
-                                    <div style="width: {% if grp.encerrado_manualmente %}100{% else %}{{ grp.pct_pago_mes|unlocalize }}{% endif %}%; height: 100%; background: {% if grp.status_pagamento_mes == 'completo' %}#10b981{% elif grp.status_pagamento_mes == 'parcial' %}#f59e0b{% else %}#ef4444{% endif %}; border-radius: 999px;"></div>
+                            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                <span style="font-size: 11.5px; font-weight: 700; color: var(--text-secondary);">{{ ano_grp.soma_pago_fmt }} de {{ ano_grp.valor_meta_ano_fmt }} ({{ ano_grp.pct_pago_ano }}%)</span>
+                                <div style="width: 82px; height: 7px; background: #e2e8f0; border-radius: 999px; overflow: hidden;" title="{{ ano_grp.pct_pago_ano }}% pago em {{ ano_grp.ano }}">
+                                    <div style="width: {{ ano_grp.pct_pago_ano|unlocalize }}%; height: 100%; background: {% if ano_grp.pct_pago_ano >= 99 %}#10b981{% elif ano_grp.pct_pago_ano > 0 %}#f59e0b{% else %}#cbd5e1{% endif %}; border-radius: 999px;"></div>
                                 </div>
-                                {% if grp.encerrado_manualmente %}
-                                <span style="padding: 4px 9px; border-radius: 6px; border: 1px solid #6ee7b7; background: #ecfdf5; color: #047857; font-size: 11px; font-weight: 700;">🔒 Mês Encerrado</span>
-                                <button type="button" onclick='finalizarCompetenciaMes({{ c.id }}, "{{ grp.competencia_input|escapejs }}", false, "{{ grp.soma_pago_fmt|escapejs }}", "{{ grp.valor_meta_mes_fmt|escapejs }}")'
-                                    title="Reabrir esta competência para permitir novos lançamentos"
-                                    style="padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-secondary); font-size: 11px; font-weight: 700; cursor: pointer;">↺ Reabrir</button>
-                                {% else %}
-                                    {% if not grp.mes_completo_lancado %}
-                                    <button type="button" onclick='abrirModalFatura({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ c.numero_empenho|escapejs }}", "{{ grp.falta_lancar_raw|escapejs }}", "{{ grp.competencia_input|escapejs }}")'
-                                        style="padding: 4px 9px; border-radius: 6px; border: 1px dashed #059669; background: #ecfdf5; color: #047857; font-size: 11px; font-weight: 700; cursor: pointer;">+ Completar ({{ grp.falta_lancar_fmt }})</button>
-                                    {% else %}
-                                    <span style="padding: 4px 9px; border-radius: 6px; border: 1px solid #a7f3d0; background: #ecfdf5; color: #047857; font-size: 11px; font-weight: 700;" title="Valor mensal integral já lançado para esta competência">✅ Limite do mês atingido</span>
-                                    {% endif %}
-                                    <button type="button" onclick='finalizarCompetenciaMes({{ c.id }}, "{{ grp.competencia_input|escapejs }}", true, "{{ grp.soma_pago_fmt|escapejs }}", "{{ grp.valor_meta_mes_fmt|escapejs }}")'
-                                        title="Encerrar os pagamentos deste mês e declará-lo como concluído com sucesso (inclusive em casos de glosa ou desconto)"
-                                        style="padding: 4px 10px; border-radius: 6px; border: none; background: #059669; color: #ffffff; font-size: 11px; font-weight: 700; cursor: pointer;">✅ Encerrar Mês</button>
-                                {% endif %}
+                                <button type="button" onclick='event.stopPropagation(); abrirModalFatura({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ c.numero_empenho|escapejs }}", "{{ ano_grp.valor_sugerido_raw|escapejs }}", "{{ ano_grp.mes_sugerido_input|escapejs }}")'
+                                    style="padding: 3px 9px; border-radius: 6px; border: 1px dashed #059669; background: #ecfdf5; color: #047857; font-size: 11px; font-weight: 700; cursor: pointer;">+ Nota {{ ano_grp.ano }}</button>
                             </div>
                         </div>
-                        <div style="overflow-x: auto;">
-                            <table style="width: 100%; border-collapse: collapse; font-size: 12px; text-align: left;">
-                                <thead>
-                                    <tr style="background: var(--bg-body); border-bottom: 1px solid var(--border-color); color: var(--text-secondary); font-size: 10.5px; text-transform: uppercase;">
-                                        <th style="padding: 7px 12px;">Nº Fatura / NF</th>
-                                        <th style="padding: 7px 12px;">Nº Processo (Pagamento)</th>
-                                        <th style="padding: 7px 12px;">Empenho(s) Vinculado(s)</th>
-                                        <th style="padding: 7px 12px; text-align: right;">Valor (% do Mês)</th>
-                                        <th style="padding: 7px 12px; text-align: center;">Emissão / Venc.</th>
-                                        <th style="padding: 7px 12px; text-align: center;">Situação</th>
-                                        <th style="padding: 7px 12px; text-align: right;">Ações</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for fat in grp.faturas %}
-                                    <tr style="border-bottom: 1px solid var(--border-color);">
-                                        <td style="padding: 8px 12px; font-weight: 700; color: #1e40af;">
-                                            {{ fat.numero_fatura }}
-                                            {% if fat.documento_url %}<a href="{{ fat.documento_url }}" target="_blank" style="margin-left: 5px; font-size: 11px; color: #0284c7; text-decoration: none;">📎 NF</a>{% endif %}
-                                        </td>
-                                        <td style="padding: 8px 12px; font-weight: 600; color: #0f766e;">{{ fat.numero_processo|default:"-" }}</td>
-                                        <td style="padding: 8px 12px;">
-                                            {% if fat.empenhos_vinculados %}
-                                            <div style="display: flex; flex-wrap: wrap; gap: 4px;">
-                                                {% for ev in fat.empenhos_vinculados %}
-                                                <span style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 5px; background: #f5f3ff; border: 1px solid #ddd6fe; color: #5b21b6; font-size: 11px; font-weight: 700;">
-                                                    <span>🏦 {{ ev.numero_empenho }}</span>
-                                                    {% if ev.valor_fmt %}<span style="color: #6d28d9; font-weight: 600;">({{ ev.valor_fmt }})</span>{% endif %}
-                                                </span>
-                                                {% endfor %}
-                                            </div>
+                        <div id="faturas-ano-{{ ano_grp.ano }}" data-year-body="faturas" style="display: {% if ano_grp.expandido_padrao %}block{% else %}none{% endif %}; padding: 12px 14px; border-top: 1px solid var(--border-color); background: var(--bg-card);">
+                            {% if ano_grp.meses_faturas %}
+                            <div style="display: flex; flex-direction: column; gap: 11px;">
+                                {% for grp in ano_grp.meses_faturas %}
+                                <div class="gc-fat-mes-card" data-ano="{{ ano_grp.ano }}" data-search-mes="{{ ano_grp.ano }} {{ grp.competencia_display|lower }} {{ grp.competencia_input|lower }} {{ grp.status_pagamento_label|lower }}"
+                                    style="border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden;">
+                                    <div style="padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--border-color); background: {% if grp.status_pagamento_mes == 'completo' %}rgba(16,185,129,0.08){% elif grp.status_pagamento_mes == 'parcial' %}rgba(245,158,11,0.08){% else %}rgba(100,116,139,0.06){% endif %};">
+                                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                            <span style="font-size: 13px; font-weight: 800; color: var(--text-primary);">📅 {{ grp.competencia_display }}</span>
+                                            <span style="font-size: 11px; color: var(--text-secondary); font-weight: 700;">({{ grp.qtd_notas }} nota{{ grp.qtd_notas|pluralize:"s" }})</span>
+                                            {% if grp.encerrado_manualmente %}
+                                            <span style="font-size: 11px; font-weight: 800; background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7; padding: 2px 9px; border-radius: 999px;">✅ Mês Concluído / Pago ({{ grp.pct_pago_mes }}% · {{ grp.soma_pago_fmt }} de {{ grp.valor_meta_mes_fmt }} · Encerrado)</span>
+                                            {% elif grp.status_pagamento_mes == 'completo' %}
+                                            <span style="font-size: 11px; font-weight: 800; background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7; padding: 2px 9px; border-radius: 999px;">✅ Pago Completamente ({{ grp.pct_pago_mes }}% · {{ grp.soma_pago_fmt }} de {{ grp.valor_meta_mes_fmt }})</span>
+                                            {% elif grp.status_pagamento_mes == 'parcial' %}
+                                            <span style="font-size: 11px; font-weight: 800; background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; padding: 2px 9px; border-radius: 999px;">🌓 Pago Parcialmente ({{ grp.pct_pago_mes }}% · {{ grp.soma_pago_fmt }} de {{ grp.valor_meta_mes_fmt }} · Falta {{ grp.falta_pago_fmt }})</span>
                                             {% else %}
-                                            <span style="color: var(--text-secondary);">{{ fat.numero_empenho|default:"-" }}</span>
+                                            <span style="font-size: 11px; font-weight: 800; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 2px 9px; border-radius: 999px;">⏳ Em Aberto (R$ 0,00 pago de {{ grp.valor_meta_mes_fmt }} · Lançado: {{ grp.soma_lancado_fmt }})</span>
                                             {% endif %}
-                                        </td>
-                                        <td style="padding: 8px 12px; text-align: right;">
-                                            <div style="font-weight: 800; color: var(--text-primary);">{{ fat.valor_fmt }}</div>
-                                            <div style="font-size: 10.5px; font-weight: 700; color: {% if fat.pct_do_mes >= 99 %}#047857{% else %}#b45309{% endif %};">{{ fat.pct_do_mes }}% do mês</div>
-                                        </td>
-                                        <td style="padding: 8px 12px; text-align: center; font-size: 11.5px; color: var(--text-secondary);">{{ fat.data_emissao|default:"-" }}{% if fat.data_vencimento %} / {{ fat.data_vencimento }}{% endif %}</td>
-                                        <td style="padding: 8px 12px; text-align: center;">
-                                            <select onchange="alterarStatusFatura({{ fat.id }}, this.value)"
-                                                style="padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; {% if fat.status == 'paga' %}background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7;{% elif fat.status == 'atestada' %}background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;{% elif fat.status == 'glosada' %}background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;{% else %}background: #fffbeb; color: #b45309; border: 1px solid #fcd34d;{% endif %}">
-                                                {% for fcode, flabel in status_fatura_choices %}
-                                                <option value="{{ fcode }}" {% if fat.status == fcode %}selected{% endif %}>{{ flabel }}</option>
+                                        </div>
+                                        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                                            <div style="width: 105px; height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden;" title="{% if grp.encerrado_manualmente %}Pagamentos do mês encerrados como concluídos ({{ grp.pct_pago_mes }}% pago){% else %}{{ grp.pct_pago_mes }}% do valor mensal pago{% endif %}">
+                                                <div style="width: {% if grp.encerrado_manualmente %}100{% else %}{{ grp.pct_pago_mes|unlocalize }}{% endif %}%; height: 100%; background: {% if grp.status_pagamento_mes == 'completo' %}#10b981{% elif grp.status_pagamento_mes == 'parcial' %}#f59e0b{% else %}#ef4444{% endif %}; border-radius: 999px;"></div>
+                                            </div>
+                                            {% if grp.encerrado_manualmente %}
+                                            <span style="padding: 4px 9px; border-radius: 6px; border: 1px solid #6ee7b7; background: #ecfdf5; color: #047857; font-size: 11px; font-weight: 700;">🔒 Mês Encerrado</span>
+                                            <button type="button" onclick='finalizarCompetenciaMes({{ c.id }}, "{{ grp.competencia_input|escapejs }}", false, "{{ grp.soma_pago_fmt|escapejs }}", "{{ grp.valor_meta_mes_fmt|escapejs }}")'
+                                                title="Reabrir esta competência para permitir novos lançamentos"
+                                                style="padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-secondary); font-size: 11px; font-weight: 700; cursor: pointer;">↺ Reabrir</button>
+                                            {% else %}
+                                                {% if not grp.mes_completo_lancado %}
+                                                <button type="button" onclick='abrirModalFatura({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ c.numero_empenho|escapejs }}", "{{ grp.falta_lancar_raw|escapejs }}", "{{ grp.competencia_input|escapejs }}")'
+                                                    style="padding: 4px 9px; border-radius: 6px; border: 1px dashed #059669; background: #ecfdf5; color: #047857; font-size: 11px; font-weight: 700; cursor: pointer;">+ Completar ({{ grp.falta_lancar_fmt }})</button>
+                                                {% else %}
+                                                <span style="padding: 4px 9px; border-radius: 6px; border: 1px solid #a7f3d0; background: #ecfdf5; color: #047857; font-size: 11px; font-weight: 700;" title="Valor mensal integral já lançado para esta competência">✅ Limite do mês atingido</span>
+                                                {% endif %}
+                                                <button type="button" onclick='finalizarCompetenciaMes({{ c.id }}, "{{ grp.competencia_input|escapejs }}", true, "{{ grp.soma_pago_fmt|escapejs }}", "{{ grp.valor_meta_mes_fmt|escapejs }}")'
+                                                    title="Encerrar os pagamentos deste mês e declará-lo como concluído com sucesso (inclusive em casos de glosa ou desconto)"
+                                                    style="padding: 4px 10px; border-radius: 6px; border: none; background: #059669; color: #ffffff; font-size: 11px; font-weight: 700; cursor: pointer;">✅ Encerrar Mês</button>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                    <div style="overflow-x: auto;">
+                                        <table style="width: 100%; border-collapse: collapse; font-size: 12px; text-align: left;">
+                                            <thead>
+                                                <tr style="background: var(--bg-body); border-bottom: 1px solid var(--border-color); color: var(--text-secondary); font-size: 10.5px; text-transform: uppercase;">
+                                                    <th style="padding: 7px 12px;">Nº Fatura / NF</th>
+                                                    <th style="padding: 7px 12px;">Nº Processo (Pagamento)</th>
+                                                    <th style="padding: 7px 12px;">Empenho(s) Vinculado(s)</th>
+                                                    <th style="padding: 7px 12px; text-align: right;">Valor (% do Mês)</th>
+                                                    <th style="padding: 7px 12px; text-align: center;">Emissão / Venc.</th>
+                                                    <th style="padding: 7px 12px; text-align: center;">Situação</th>
+                                                    <th style="padding: 7px 12px; text-align: right;">Ações</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {% for fat in grp.faturas %}
+                                                <tr class="gc-fat-row" data-search="{{ ano_grp.ano }} {{ grp.competencia_display|lower }} {{ grp.competencia_input|lower }} {{ fat.numero_fatura|lower }} {{ fat.numero_processo|lower }} {{ fat.numero_empenho|lower }} {{ fat.valor_fmt|lower }} {{ fat.status_display|lower }} {{ fat.observacao|lower }}"
+                                                    style="border-bottom: 1px solid var(--border-color);">
+                                                    <td style="padding: 8px 12px; font-weight: 700; color: #1e40af;">
+                                                        {{ fat.numero_fatura }}
+                                                        {% if fat.documento_url %}<a href="{{ fat.documento_url }}" target="_blank" style="margin-left: 5px; font-size: 11px; color: #0284c7; text-decoration: none;">📎 NF</a>{% endif %}
+                                                    </td>
+                                                    <td style="padding: 8px 12px; font-weight: 600; color: #0f766e;">{{ fat.numero_processo|default:"-" }}</td>
+                                                    <td style="padding: 8px 12px;">
+                                                        {% if fat.empenhos_vinculados %}
+                                                        <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                                                            {% for ev in fat.empenhos_vinculados %}
+                                                            <span style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 5px; background: #f5f3ff; border: 1px solid #ddd6fe; color: #5b21b6; font-size: 11px; font-weight: 700;">
+                                                                <span>🏦 {{ ev.numero_empenho }}</span>
+                                                                {% if ev.valor_fmt %}<span style="color: #6d28d9; font-weight: 600;">({{ ev.valor_fmt }})</span>{% endif %}
+                                                            </span>
+                                                            {% endfor %}
+                                                        </div>
+                                                        {% else %}
+                                                        <span style="color: var(--text-secondary);">{{ fat.numero_empenho|default:"-" }}</span>
+                                                        {% endif %}
+                                                    </td>
+                                                    <td style="padding: 8px 12px; text-align: right;">
+                                                        <div style="font-weight: 800; color: var(--text-primary);">{{ fat.valor_fmt }}</div>
+                                                        <div style="font-size: 10.5px; font-weight: 700; color: {% if fat.pct_do_mes >= 99 %}#047857{% else %}#b45309{% endif %};">{{ fat.pct_do_mes }}% do mês</div>
+                                                    </td>
+                                                    <td style="padding: 8px 12px; text-align: center; font-size: 11.5px; color: var(--text-secondary);">{{ fat.data_emissao|default:"-" }}{% if fat.data_vencimento %} / {{ fat.data_vencimento }}{% endif %}</td>
+                                                    <td style="padding: 8px 12px; text-align: center;">
+                                                        <select onchange="alterarStatusFatura({{ fat.id }}, this.value)"
+                                                            style="padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; {% if fat.status == 'paga' %}background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7;{% elif fat.status == 'atestada' %}background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;{% elif fat.status == 'glosada' %}background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;{% else %}background: #fffbeb; color: #b45309; border: 1px solid #fcd34d;{% endif %}">
+                                                            {% for fcode, flabel in status_fatura_choices %}
+                                                            <option value="{{ fcode }}" {% if fat.status == fcode %}selected{% endif %}>{{ flabel }}</option>
+                                                            {% endfor %}
+                                                        </select>
+                                                    </td>
+                                                    <td style="padding: 8px 12px; text-align: right; white-space: nowrap;">
+                                                        <button type="button" onclick='editarFaturaPorId({{ fat.id }})'
+                                                            style="padding: 3px 8px; border-radius: 5px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary); font-size: 11px; font-weight: 700; cursor: pointer;">Editar</button>
+                                                        <button type="button" onclick='excluirFatura({{ fat.id }}, "{{ fat.numero_fatura|escapejs }}")'
+                                                            style="padding: 3px 7px; border-radius: 5px; border: 1px solid #fca5a5; background: #fff1f2; color: #b91c1c; font-size: 11px; cursor: pointer; margin-left: 3px;">✕</button>
+                                                    </td>
+                                                </tr>
                                                 {% endfor %}
-                                            </select>
-                                        </td>
-                                        <td style="padding: 8px 12px; text-align: right; white-space: nowrap;">
-                                            <button type="button" onclick='editarFaturaPorId({{ fat.id }})'
-                                                style="padding: 3px 8px; border-radius: 5px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary); font-size: 11px; font-weight: 700; cursor: pointer;">Editar</button>
-                                            <button type="button" onclick='excluirFatura({{ fat.id }}, "{{ fat.numero_fatura|escapejs }}")'
-                                                style="padding: 3px 7px; border-radius: 5px; border: 1px solid #fca5a5; background: #fff1f2; color: #b91c1c; font-size: 11px; cursor: pointer; margin-left: 3px;">✕</button>
-                                        </td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            {% else %}
+                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 4px;">
+                                <span style="font-size: 12px; color: var(--text-secondary); font-style: italic;">Nenhuma fatura lançada em {{ ano_grp.ano }} ainda.</span>
+                                <button type="button" onclick='abrirModalFatura({{ c.id }}, "{{ c.numero_contrato|escapejs }}", "{{ c.numero_empenho|escapejs }}", "{{ ano_grp.valor_sugerido_raw|escapejs }}", "{{ ano_grp.mes_sugerido_input|escapejs }}")'
+                                    style="padding: 4px 10px; border-radius: 6px; border: 1px dashed #059669; background: #ecfdf5; color: #047857; font-size: 11.5px; font-weight: 700; cursor: pointer;">+ Lançar 1ª Fatura de {{ ano_grp.ano }}</button>
+                            </div>
+                            {% endif %}
                         </div>
                     </div>
                     {% endfor %}
+                </div>
+                <div id="faturas-busca-vazio" style="display: none; padding: 14px; text-align: center; font-size: 12.5px; color: var(--text-secondary); background: var(--bg-body); border: 1px dashed var(--border-color); border-radius: 8px; margin-top: 8px;">
+                    Nenhuma fatura encontrada para o filtro informado.
                 </div>
                 {% else %}
                 <div style="font-size: 12.5px; color: var(--text-secondary); font-style: italic; padding: 8px 0;">Nenhuma fatura lançada ainda.</div>
@@ -745,7 +851,9 @@
     .gc-acc-trigger { width: 100%; padding: 12px 18px; border: none; background: transparent; display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; text-align: left; }
     .gc-acc-trigger:hover { background: rgba(99,102,241,0.04); }
     .gc-acc-chevron { display: inline-block; font-size: 13px; font-weight: 800; color: var(--text-secondary); transition: transform 0.2s ease; width: 14px; }
-    .gc-acc-trigger[aria-expanded="true"] .gc-acc-chevron { transform: rotate(90deg); color: var(--brand-primary); }
+    .gc-acc-trigger[aria-expanded="true"] .gc-acc-chevron,
+    .gc-year-trigger[aria-expanded="true"] .gc-acc-chevron { transform: rotate(90deg); color: var(--brand-primary); }
+    .gc-year-trigger:hover { filter: brightness(0.985); }
     @keyframes gcShimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
     @keyframes gcStripes { 0% { background-position: 0 0; } 100% { background-position: 24px 0; } }
     @keyframes gcAlertPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(220,38,38,0.45); } 50% { box-shadow: 0 0 0 5px rgba(220,38,38,0); } }
@@ -795,6 +903,103 @@
         const isOpen = body.style.display !== 'none';
         body.style.display = isOpen ? 'none' : 'block';
         btn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+    }
+
+    function toggleYearAccordion(targetId, btn) {
+        const body = document.getElementById(targetId);
+        if (!body) return;
+        const isOpen = body.style.display !== 'none';
+        body.style.display = isOpen ? 'none' : 'block';
+        btn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+    }
+
+    function toggleTodosAnos(grupo, expandir) {
+        document.querySelectorAll(`[data-year-body="${grupo}"]`).forEach(body => {
+            body.style.display = expandir ? 'block' : 'none';
+        });
+        document.querySelectorAll(`.gc-year-trigger[data-year-group="${grupo}"]`).forEach(btn => {
+            btn.setAttribute('aria-expanded', expandir ? 'true' : 'false');
+        });
+    }
+
+    function filtrarFaturasPorBusca() {
+        const termo = (document.getElementById('faturas-busca-input')?.value || '').trim().toLowerCase();
+        const anoSel = (document.getElementById('faturas-filtro-ano')?.value || '').trim();
+        const resumoEl = document.getElementById('faturas-busca-resumo');
+        const vazioEl = document.getElementById('faturas-busca-vazio');
+        const cards = document.querySelectorAll('#faturas-anos-container .gc-fat-year-card');
+        let totalAnosVisiveis = 0;
+        let totalNotasVisiveis = 0;
+
+        cards.forEach(card => {
+            const anoCard = card.getAttribute('data-ano') || '';
+            const trigger = card.querySelector('.gc-year-trigger');
+            const body = card.querySelector('[data-year-body="faturas"]');
+            const defOpen = card.getAttribute('data-default-open') === '1';
+
+            if (anoSel && anoCard !== anoSel) {
+                card.style.display = 'none';
+                return;
+            }
+
+            const mesCards = card.querySelectorAll('.gc-fat-mes-card');
+            if (!termo) {
+                card.style.display = 'block';
+                totalAnosVisiveis++;
+                mesCards.forEach(mc => {
+                    mc.style.display = 'block';
+                    mc.querySelectorAll('.gc-fat-row').forEach(r => {
+                        r.style.display = '';
+                        totalNotasVisiveis++;
+                    });
+                });
+                const abrir = anoSel ? true : defOpen;
+                if (body) body.style.display = abrir ? 'block' : 'none';
+                if (trigger) trigger.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+                return;
+            }
+
+            let matchesNoAno = 0;
+            const anoMatchDireto = anoCard.toLowerCase().includes(termo);
+            mesCards.forEach(mc => {
+                const mesTxt = (mc.getAttribute('data-search-mes') || '').toLowerCase();
+                const mesMatch = anoMatchDireto || mesTxt.includes(termo);
+                let matchesNoMes = 0;
+                mc.querySelectorAll('.gc-fat-row').forEach(r => {
+                    const rowTxt = (r.getAttribute('data-search') || '').toLowerCase();
+                    if (mesMatch || rowTxt.includes(termo)) {
+                        r.style.display = '';
+                        matchesNoMes++;
+                        matchesNoAno++;
+                        totalNotasVisiveis++;
+                    } else {
+                        r.style.display = 'none';
+                    }
+                });
+                mc.style.display = matchesNoMes > 0 ? 'block' : 'none';
+            });
+
+            if (matchesNoAno > 0 || (anoMatchDireto && mesCards.length === 0)) {
+                card.style.display = 'block';
+                totalAnosVisiveis++;
+                if (body) body.style.display = 'block';
+                if (trigger) trigger.setAttribute('aria-expanded', 'true');
+            } else {
+                card.style.display = 'none';
+            }
+        });
+
+        if (resumoEl) {
+            if (termo || anoSel) {
+                resumoEl.style.display = 'inline-block';
+                resumoEl.textContent = `${totalNotasVisiveis} nota(s) em ${totalAnosVisiveis} ano(s)`;
+            } else {
+                resumoEl.style.display = 'none';
+            }
+        }
+        if (vazioEl) {
+            vazioEl.style.display = (totalAnosVisiveis === 0 && (termo || anoSel)) ? 'block' : 'none';
+        }
     }
 
     document.addEventListener('DOMContentLoaded', () => {

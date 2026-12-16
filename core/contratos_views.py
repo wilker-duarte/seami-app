@@ -78,7 +78,7 @@ def format_competencia_br(ym):
     return (ym, ym)
 
 
-def iter_ym_range(start_ym, end_ym, max_months=60):
+def iter_ym_range(start_ym, end_ym, max_months=132):
     """Gera lista ordenada de strings 'YYYY-MM' de start_ym até end_ym (inclusive)."""
     if not start_ym or not end_ym or '-' not in start_ym or '-' not in end_ym:
         return []
@@ -166,11 +166,11 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
     faturas_objs = list(contrato.faturas.all().order_by('-data_emissao', '-id'))
     comp_encerradas = _normalizar_competencias_encerradas(contrato)
 
-    # 1. Determina todos os meses da vigência até o final do contrato
+    # 1. Determina todos os meses da vigência até o final do contrato (suporta até 10+ anos)
     if contrato.data_inicio and contrato.data_fim:
         start_ym = f"{contrato.data_inicio.year:04d}-{contrato.data_inicio.month:02d}"
         end_ym = f"{contrato.data_fim.year:04d}-{contrato.data_fim.month:02d}"
-        meses_set = set(iter_ym_range(start_ym, end_ym, max_months=60))
+        meses_set = set(iter_ym_range(start_ym, end_ym, max_months=132))
     elif contrato.data_inicio:
         start_ym = f"{contrato.data_inicio.year:04d}-{contrato.data_inicio.month:02d}"
         end_y = contrato.data_inicio.year + (1 if contrato.data_inicio.month > 1 else 0)
@@ -184,7 +184,7 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
         ci = parse_competencia_ym(emp.competencia_inicio)
         cf = parse_competencia_ym(emp.competencia_fim) or ci
         if ci:
-            for ym in iter_ym_range(ci, cf, max_months=24):
+            for ym in iter_ym_range(ci, cf, max_months=132):
                 meses_set.add(ym)
     for fat in faturas_objs:
         ym_f = parse_competencia_ym(fat.competencia)
@@ -314,7 +314,7 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
         cf = parse_competencia_ym(emp.competencia_fim) or ci
         if emp.tipo == TipoEmpenhoContrato.ANUAL:
             if ci and cf and cf != ci:
-                meses_cobertos = [m for m in iter_ym_range(ci, cf, max_months=24) if m in empenhos_por_mes]
+                meses_cobertos = [m for m in iter_ym_range(ci, cf, max_months=132) if m in empenhos_por_mes]
             elif ci:
                 # 12 meses a partir de ci dentro da vigência
                 idx_start = meses_ordenados.index(ci) if ci in meses_ordenados else 0
@@ -594,10 +594,67 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
 
     meses_restantes_count = max(0, total_meses - meses_pagos_count)
 
+    # 5. Agrupa cronograma mês a mês por ANO (essencial para contratos longos de até 10 anos)
+    alertas_por_ano = {}
+    for al_m in meses_alerta:
+        al_ano = (al_m.get('ym') or '')[:4]
+        if al_ano:
+            alertas_por_ano[al_ano] = alertas_por_ano.get(al_ano, 0) + 1
+
+    crono_anos_map = {}
+    for m_item in cronograma_meses:
+        ano_k = (m_item.get('ym') or '')[:4] or str(today.year)
+        crono_anos_map.setdefault(ano_k, []).append(m_item)
+
+    cronograma_por_ano = []
+    for ano_k in sorted(crono_anos_map.keys()):
+        ms_ano = crono_anos_map[ano_k]
+        tot_m_ano = len(ms_ano)
+        pagos_m_ano = sum(1 for m in ms_ano if m['esta_pago'])
+        ant_m_ano = sum(1 for m in ms_ano if m['status_mes'] == 'pago_antecipado')
+        parc_m_ano = sum(1 for m in ms_ano if m['status_mes'] == 'parcial')
+        al_ano = alertas_por_ano.get(ano_k, 0)
+        s_prev_ano = sum((Decimal(str(m['valor_previsto'])) for m in ms_ano), Decimal('0.00'))
+        s_pago_ano = sum((Decimal(str(m['valor_pago'])) for m in ms_ano), Decimal('0.00'))
+        pct_pago_ano = (
+            min(100.0, round(float((s_pago_ano / s_prev_ano) * Decimal('100')), 1))
+            if s_prev_ano > 0 else (100.0 if pagos_m_ano == tot_m_ano and tot_m_ano > 0 else 0.0)
+        )
+        pct_meses_ano = min(100.0, round((pagos_m_ano / tot_m_ano) * 100.0, 1)) if tot_m_ano > 0 else 0.0
+        prox_aberto = next((m for m in ms_ano if not m['mes_completo_lancado']), ms_ano[0] if ms_ano else None)
+        is_ano_atual = (ano_k == str(today.year))
+        cronograma_por_ano.append({
+            'ano': ano_k,
+            'meses': ms_ano,
+            'total_meses': tot_m_ano,
+            'meses_pagos': pagos_m_ano,
+            'meses_antecipados': ant_m_ano,
+            'meses_parciais': parc_m_ano,
+            'total_alertas': al_ano,
+            'soma_previsto': float(s_prev_ano),
+            'soma_previsto_fmt': format_brl(s_prev_ano),
+            'soma_pago': float(s_pago_ano),
+            'soma_pago_fmt': format_brl(s_pago_ano),
+            'pct_pago_ano': pct_pago_ano,
+            'pct_meses_pagos': pct_meses_ano,
+            'is_ano_atual': is_ano_atual,
+            'expandido_padrao': bool(is_ano_atual or al_ano > 0),
+            'mes_sugerido_input': prox_aberto['mm_yyyy'] if prox_aberto else f"01/{ano_k}",
+            'valor_sugerido_raw': (
+                prox_aberto['valor_falta_lancar_raw']
+                if (prox_aberto and prox_aberto.get('valor_falta_lancar_raw'))
+                else format_brl_num(valor_mensal_ref)
+            ),
+        })
+    if cronograma_por_ano and not any(a['expandido_padrao'] for a in cronograma_por_ano):
+        cronograma_por_ano[0]['expandido_padrao'] = True
+
     return {
         'empenhos': empenhos_list,
         'total_empenhos': len(empenhos_list),
         'cronograma_meses': cronograma_meses,
+        'cronograma_por_ano': cronograma_por_ano,
+        'total_anos_contrato': len(cronograma_por_ano),
         'total_meses': total_meses,
         'meses_pagos_count': meses_pagos_count,
         'meses_pagos_antes_count': meses_pagos_antes_count,
@@ -922,6 +979,71 @@ def montar_dados_contrato(c, today=None):
             'status_pagamento_label': status_pag_label,
         })
 
+    # Organiza cada ano dentro do período do contrato em uma seção recolhível para Faturas / NFs
+    faturas_mes_por_ano_map = {}
+    for g_m in faturas_por_mes:
+        ym_g = g_m.get('ym') or ''
+        ano_g = ym_g[:4] if (len(ym_g) >= 4 and ym_g[:4].isdigit()) else 'Outros'
+        faturas_mes_por_ano_map.setdefault(ano_g, []).append(g_m)
+
+    crono_por_ano_dict = {a['ano']: a for a in fin_c['cronograma_por_ano']}
+    anos_ordenados_fats = [a['ano'] for a in fin_c['cronograma_por_ano']]
+    for ano_extra in sorted(faturas_mes_por_ano_map.keys()):
+        if ano_extra not in anos_ordenados_fats:
+            anos_ordenados_fats.append(ano_extra)
+
+    faturas_por_ano = []
+    for ano_k in anos_ordenados_fats:
+        meses_f_ano = faturas_mes_por_ano_map.get(ano_k, [])
+        crono_a = crono_por_ano_dict.get(ano_k)
+        qtd_notas_ano = sum(g['qtd_notas'] for g in meses_f_ano)
+        qtd_pagas_ano = sum(g['qtd_pagas'] for g in meses_f_ano)
+        qtd_enc_ano = sum(1 for g in meses_f_ano if g['encerrado_manualmente'])
+        s_lanc_ano = sum((Decimal(str(g['soma_lancado'])) for g in meses_f_ano), Decimal('0.00'))
+        s_pago_ano = sum((Decimal(str(g['soma_pago'])) for g in meses_f_ano), Decimal('0.00'))
+        tot_meses_vig = crono_a['total_meses'] if crono_a else len(meses_f_ano)
+        meses_pagos_vig = crono_a['meses_pagos'] if crono_a else sum(1 for g in meses_f_ano if g['mes_completo_pago'])
+        tot_alertas_ano = crono_a['total_alertas'] if crono_a else 0
+        meta_ano_dec = (
+            Decimal(str(crono_a['soma_previsto']))
+            if crono_a
+            else (valor_meta_mensal_c * Decimal(max(len(meses_f_ano), 1)))
+        )
+        pct_pago_f_ano = (
+            min(100.0, round(float((s_pago_ano / meta_ano_dec) * Decimal('100')), 1))
+            if meta_ano_dec > 0 else (100.0 if s_pago_ano > 0 else 0.0)
+        )
+        is_ano_atual_f = (ano_k == str(today.year))
+        faturas_por_ano.append({
+            'ano': ano_k,
+            'meses_faturas': meses_f_ano,
+            'qtd_notas': qtd_notas_ano,
+            'qtd_pagas': qtd_pagas_ano,
+            'qtd_meses_com_fatura': len(meses_f_ano),
+            'qtd_meses_encerrados': qtd_enc_ano,
+            'total_meses_vigencia': tot_meses_vig,
+            'meses_pagos_vigencia': meses_pagos_vig,
+            'total_alertas': tot_alertas_ano,
+            'soma_lancado': float(s_lanc_ano),
+            'soma_lancado_fmt': format_brl(s_lanc_ano),
+            'soma_pago': float(s_pago_ano),
+            'soma_pago_fmt': format_brl(s_pago_ano),
+            'valor_meta_ano': float(meta_ano_dec),
+            'valor_meta_ano_fmt': format_brl(meta_ano_dec),
+            'pct_pago_ano': pct_pago_f_ano,
+            'is_ano_atual': is_ano_atual_f,
+            'expandido_padrao': bool(is_ano_atual_f),
+            'mes_sugerido_input': crono_a['mes_sugerido_input'] if crono_a else (f"01/{ano_k}" if ano_k.isdigit() else ''),
+            'valor_sugerido_raw': crono_a['valor_sugerido_raw'] if crono_a else format_brl_num(valor_meta_mensal_c),
+        })
+    if faturas_por_ano and not any(a['expandido_padrao'] for a in faturas_por_ano):
+        # Se o ano atual não está na vigência, expande o ano mais recente com faturas (ou o primeiro ano)
+        com_fats = [a for a in faturas_por_ano if a['qtd_notas'] > 0]
+        if com_fats:
+            com_fats[-1]['expandido_padrao'] = True
+        else:
+            faturas_por_ano[0]['expandido_padrao'] = True
+
     anexos_list = [
         {
             'id': anx.id,
@@ -993,6 +1115,7 @@ def montar_dados_contrato(c, today=None):
         'total_anexos_zip': total_anexos_zip,
         'faturas': faturas_list,
         'faturas_por_mes': faturas_por_mes,
+        'faturas_por_ano': faturas_por_ano,
         'faturas_por_mes_json': json.dumps([
             {
                 'competencia_input': g['competencia_input'],
@@ -1019,6 +1142,8 @@ def montar_dados_contrato(c, today=None):
         'total_empenhos': fin_c['total_empenhos'],
         'pct_empenhado_total': fin_c['pct_empenhado_total'],
         'cronograma_meses': fin_c['cronograma_meses'],
+        'cronograma_por_ano': fin_c['cronograma_por_ano'],
+        'total_anos_contrato': fin_c['total_anos_contrato'],
         'total_meses': fin_c['total_meses'],
         'meses_pagos_count': fin_c['meses_pagos_count'],
         'meses_pagos_antes_count': fin_c['meses_pagos_antes_count'],
