@@ -1,0 +1,1407 @@
+{% load static l10n %}
+<section class="panel-section active">
+
+    {% if not is_public and sem_turma_vinculada %}
+    <div style="background-color: #fffbeb; border-left: 4px solid #f59e0b; padding: 16px; border-radius: 8px; margin-bottom: 20px; display: flex; align-items: center; gap: 12px; box-shadow: var(--shadow-sm);">
+        <i data-lucide="alert-triangle" style="width: 26px; height: 26px; color: #d97706; flex-shrink: 0;"></i>
+        <div>
+            <h4 style="margin: 0; font-size: 15px; font-weight: 700; color: #92400e;">Você ainda não possui turmas vinculadas</h4>
+            <p style="margin: 4px 0 0 0; font-size: 13px; color: #b45309;">
+                Solicite ao Administrador Master a atribuição das suas salas de aula para visualizar alunos e dados analíticos de frequência.
+            </p>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ================================================================= -->
+    <!-- 1. FILTROS DO PAINEL GERAL                                         -->
+    <!-- ================================================================= -->
+    <div class="filter-card">
+        <div class="filter-card-header">
+            <div class="filter-card-title">
+                <i data-lucide="sliders-horizontal" style="width: 18px; height: 18px; color: var(--brand-primary);"></i>
+                <span>Filtros do Painel Geral</span>
+            </div>
+            {% if is_public %}
+            <a href="?tab=dashboard" class="clear-filters-btn" style="text-decoration: none;">
+                Limpar Filtros
+            </a>
+            {% else %}
+            <a href="{% url 'core:dashboard' %}" class="clear-filters-btn" style="text-decoration: none;">
+                Limpar Filtros
+            </a>
+            {% endif %}
+        </div>
+
+        <form method="get" id="dashboard-filter-form">
+            {% if is_public %}
+            <input type="hidden" name="tab" value="dashboard">
+            {% endif %}
+            <div class="filter-grid">
+                <div class="filter-group">
+                    <label>Data Inicial</label>
+                    <input type="date" name="date_start" id="dashboard_date_start" value="{{ date_start }}" onchange="const p = document.getElementById('preset-input'); if(p) p.value='custom'; this.form.submit()">
+                </div>
+                <div class="filter-group">
+                    <label>Data Final</label>
+                    <input type="date" name="date_end" id="dashboard_date_end" value="{{ date_end }}" onchange="const p = document.getElementById('preset-input'); if(p) p.value='custom'; this.form.submit()">
+                </div>
+                <div class="filter-group">
+                    <label>Sala/Turma</label>
+                    <select name="classroom" onchange="this.form.submit()">
+                        <option value="">{% if is_professor %}Minhas salas{% else %}Todas as salas{% endif %}</option>
+                        {% for t in turmas %}
+                            <option value="{{ t.nome }}" {% if classroom_filter == t.nome %}selected{% endif %}>{{ t.nome }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>Criança</label>
+                    <select name="student_id" onchange="this.form.submit()">
+                        <option value="">Todas as crianças</option>
+                        {% for st in all_active_students %}
+                            <option value="{{ st.id }}" {% if student_id_filter == st.id %}selected{% endif %}>{{ st.nome }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <!-- Atalhos Rápidos de Data -->
+            <div style="display: flex; align-items: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-color); flex-wrap: wrap;">
+                <span style="font-size: 12px; font-weight: 700; color: var(--slate-600); display: flex; align-items: center; gap: 4px;">
+                    <i data-lucide="calendar" style="width: 14px; height: 14px; color: var(--brand-primary);"></i> Atalhos Rápidos:
+                </span>
+                <button type="button" onclick="setPreset('today')" class="preset-btn {% if preset == 'today' %}active{% endif %}">Hoje</button>
+                <button type="button" onclick="setPreset('thisMonth')" class="preset-btn {% if preset == 'thisMonth' %}active{% endif %}">Este Mês</button>
+                <button type="button" onclick="setPreset('lastMonth')" class="preset-btn {% if preset == 'lastMonth' %}active{% endif %}">Mês Passado</button>
+                <button type="button" onclick="setPreset('semester')" class="preset-btn {% if preset == 'semester' %}active{% endif %}">Semestre Atual</button>
+                <button type="button" onclick="setPreset('year')" class="preset-btn {% if preset == 'year' %}active{% endif %}">Ano Atual</button>
+            </div>
+            <input type="hidden" name="preset" id="preset-input" value="{{ preset }}">
+        </form>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- 2. RESUMO GERAL DO PERÍODO                                        -->
+    <!-- ================================================================= -->
+    <div style="margin-top: 24px; margin-bottom: 24px;">
+        <h3 style="font-family: 'Outfit', sans-serif; font-size: 18px; font-weight: 700; color: var(--slate-800); display: flex; align-items: center; gap: 8px; margin-bottom: 16px;">
+            <i data-lucide="trending-up" style="width: 20px; height: 20px; color: var(--brand-primary);"></i>
+            Resumo Geral do Período
+        </h3>
+
+        <div class="metrics-grid" style="grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 16px;">
+            <!-- Card 1: Total Geral de Alunos (Somente Matrículas Ativas) -->
+            <div class="metric-card" onclick="openClassModal('all')" style="border-left: 4px solid var(--brand-primary); cursor: pointer; transition: transform 0.2s, box-shadow 0.2s;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Total Geral de Alunos</span>
+                    <div class="metric-icon-box" style="background-color: var(--brand-light); color: var(--brand-primary); font-size: 16px;">🏫</div>
+                </div>
+                <div class="metric-value" style="font-size: 32px; font-weight: 800;">{{ metrics.total_alunos }}</div>
+                <div class="metric-footer text-secondary"><span>Matrículas ativas no sistema &middot; Clique para ver</span></div>
+            </div>
+
+            <!-- Card 2: Máxima de Alunos Matriculados no Período (Ativos + Novos + Desligados) -->
+            <div class="metric-card" onclick="openAlunosPeriodoModal()" style="border-left: 4px solid #7c3aed; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; background: linear-gradient(to bottom right, var(--bg-card), rgba(124,58,237,0.03));">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700; color: #5b21b6;">Máxima de Alunos no Período</span>
+                    <div class="metric-icon-box" style="background-color: #ede9fe; color: #7c3aed; font-size: 16px;">📊</div>
+                </div>
+                <div class="metric-value" style="font-size: 32px; font-weight: 800; color: #5b21b6;">{{ metrics.total_alunos_periodo }}</div>
+                <div class="metric-footer" style="color: #6d28d9;">
+                    <span>Ativos + novos ({{ metrics.alunos_periodo_novos }}) + desligados ({{ metrics.alunos_periodo_desligados }}) &middot; Ver</span>
+                </div>
+            </div>
+
+            <!-- Card 3: Novas Matrículas no Período Filtrado -->
+            <div class="metric-card" onclick="openEnrollmentModal()" style="border-left: 4px solid #10b981; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; {% if novas_matriculas_count > 0 %}background-color: #ecfdf5;{% endif %}">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700; color: #047857;">Novas Matrículas no Período</span>
+                    <div class="metric-icon-box" style="background-color: #d1fae5; color: #10b981; font-size: 16px;">🎒</div>
+                </div>
+                <div class="metric-value" style="font-size: 32px; font-weight: 800; color: #047857;">
+                    {{ novas_matriculas_count }}
+                </div>
+                <div class="metric-footer" style="color: #047857;">
+                    <span>{% if novas_matriculas_count == 1 %}1 nova matrícula no período{% else %}{{ novas_matriculas_count }} novas matrículas no período{% endif %} &middot; Clique para ver</span>
+                </div>
+            </div>
+
+            <!-- Card 4: Desligamentos no Período Filtrado -->
+            <div class="metric-card" onclick="openDeactivationModal()" style="border-left: 4px solid #f59e0b; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; {% if desligamentos_count > 0 %}background-color: #fffbeb;{% endif %}">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700; color: #92400e;">Desligamentos no Período</span>
+                    <div class="metric-icon-box" style="background-color: #fef3c7; color: #b45309; font-size: 16px;">⚠️</div>
+                </div>
+                <div class="metric-value" style="font-size: 32px; font-weight: 800; color: #b45309;">
+                    {{ desligamentos_count }}
+                </div>
+                <div class="metric-footer" style="color: #b45309;">
+                    <span>{% if desligamentos_count == 1 %}1 desligamento agendado{% else %}{{ desligamentos_count }} desligamentos agendados{% endif %} &middot; Clique para ver</span>
+                </div>
+            </div>
+
+            <!-- Card 5: Órgão com Maior Número de Crianças -->
+            <div class="metric-card" onclick="openTopOrgaoModal()" style="border-left: 4px solid #059669; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; background: linear-gradient(to bottom right, var(--bg-card), rgba(5,150,105,0.02));">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700; color: #065f46;">Órgão com Maior Nº de Crianças</span>
+                    <div class="metric-icon-box" style="background-color: #d1fae5; color: #059669; font-size: 16px;">🏆</div>
+                </div>
+                <div class="metric-value" style="font-size: 32px; font-weight: 800; color: #065f46;">
+                    {% if orgaos_stats.top_orgao_alunos %}
+                        {{ orgaos_stats.top_orgao_alunos.sigla }}
+                        <span style="font-size: 18px; font-weight: 700; color: #047857;">({{ orgaos_stats.top_orgao_alunos.count_alunos }})</span>
+                    {% else %}
+                        -
+                    {% endif %}
+                </div>
+                <div class="metric-footer" style="color: #047857; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
+                    <span>{{ orgaos_stats.top_orgao_alunos.nome|default:"Nenhum órgão registrado" }} &middot; Clique para ver</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- 3. CARDS DAS TURMAS (ALUNOS POR SALA DE AULA)                     -->
+    <!-- ================================================================= -->
+    <div style="margin-bottom: 32px;">
+        <h3 style="font-family: 'Outfit', sans-serif; font-size: 18px; font-weight: 700; color: var(--slate-800); display: flex; align-items: center; gap: 8px; margin-bottom: 16px;">
+            <i data-lucide="baby" style="width: 20px; height: 20px; color: var(--brand-primary);"></i>
+            Visão Geral: Alunos por Sala de Aula
+        </h3>
+
+        <div class="metrics-grid" style="grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px;">
+            {% for sala in salas_cards_data %}
+            <div class="metric-card" onclick="openClassModal('{{ sala.nome }}')" style="border-left: 4px solid {{ sala.border }}; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s;">
+                <div class="metric-header">
+                    <span class="metric-title">Sala {{ sala.nome }}</span>
+                    <div class="metric-icon-box" style="background-color: {{ sala.bg_icon }}; color: {{ sala.border }}; font-size: 16px;">{{ sala.emoji }}</div>
+                </div>
+                <div class="metric-value" style="color: {{ sala.color_val }};">{{ sala.count }}</div>
+                <div class="metric-footer" style="color: {{ sala.color_foot }};"><span>{{ sala.etapa }} &middot; Clique para ver</span></div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- 4. DISTRIBUIÇÃO POR ÓRGÃO CONVENIADO & VÍNCULO DOS PAIS           -->
+    <!-- ================================================================= -->
+    <div style="margin-bottom: 36px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
+            <div>
+                <h3 style="font-family: 'Outfit', sans-serif; font-size: 18.5px; font-weight: 800; color: var(--slate-800); display: flex; align-items: center; gap: 8px; margin: 0;">
+                    <i data-lucide="building-2" style="width: 22px; height: 22px; color: #2563eb;"></i>
+                    Distribuição Institucional: Órgãos Conveniados e Vínculo dos Responsáveis
+                </h3>
+                <p style="margin: 4px 0 0 0; font-size: 12.5px; color: var(--text-secondary);">
+                    Estatística contratual dos convênios de ingresso das crianças e órgãos de lotação dos servidores responsáveis.
+                </p>
+            </div>
+            {% if not is_public %}
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <a href="{% url 'core:relatorios' %}?tab=permanencia" style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: #5b21b6; text-decoration: none; background: rgba(124,58,237,0.08); padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(124,58,237,0.22); transition: all 0.2s;">
+                    <i data-lucide="hourglass" style="width: 15px; height: 15px;"></i>
+                    <span>Estudo de Permanência</span>
+                </a>
+                <a href="{% url 'core:relatorios' %}?tab=responsaveis_nao_ms" style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: #0369a1; text-decoration: none; background: rgba(2,132,199,0.08); padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(2,132,199,0.22); transition: all 0.2s;">
+                    <i data-lucide="id-card" style="width: 15px; height: 15px;"></i>
+                    <span>Responsáveis (Exceto MS)</span>
+                </a>
+                {% if user.is_authenticated and user.pode_acessar_gestao_contratual %}
+                <a href="{% url 'core:gestao_contratual' %}?tab=convenios" style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: #047857; text-decoration: none; background: rgba(16,185,129,0.09); padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(16,185,129,0.25); transition: all 0.2s;">
+                    <i data-lucide="file-signature" style="width: 15px; height: 15px;"></i>
+                    <span>Gestão Contratual & Convênios</span>
+                </a>
+                {% endif %}
+                <a href="{% url 'presencas:lista_alunos' %}" style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: #2563eb; text-decoration: none; background: rgba(37,99,235,0.08); padding: 7px 16px; border-radius: 8px; border: 1px solid rgba(37,99,235,0.2); transition: all 0.2s;">
+                    <i data-lucide="users" style="width: 15px; height: 15px;"></i>
+                    <span>Gerenciar Alunos</span>
+                </a>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Tabela Completa e Detalhada de Órgãos e Contratos -->
+        <div class="chart-card" style="padding: 0; overflow: hidden; border: 1px solid var(--border-color); border-radius: var(--radius-md);">
+            <div style="padding: 16px 20px; border-bottom: 1px solid var(--border-color); background: var(--bg-card); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <i data-lucide="table" style="width: 18px; height: 18px; color: var(--brand-primary);"></i>
+                    <h4 style="margin: 0; font-size: 14.5px; font-weight: 700; color: var(--text-primary);">
+                        Detalhamento por Órgão Conveniado e Vínculos Funcionais
+                    </h4>
+                </div>
+                <span style="font-size: 12px; color: var(--text-secondary);">
+                    Total: <strong>{{ orgaos_ranking|length }}</strong> categoria(s) de vinculação
+                </span>
+            </div>
+
+            <div style="overflow-x: auto;">
+                <table style="width: 100%; border-collapse: collapse; font-size: 13px; text-align: left;">
+                    <thead>
+                        <tr style="background-color: var(--bg-body); border-bottom: 1px solid var(--border-color); color: var(--text-secondary); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.5px;">
+                            <th style="padding: 12px 18px; font-weight: 700;">Órgão / Entidade</th>
+                            <th style="padding: 12px 14px; font-weight: 700; text-align: center;">Sigla</th>
+                            <th style="padding: 12px 16px; font-weight: 700; text-align: center;">Crianças Matriculadas</th>
+                            <th style="padding: 12px 16px; font-weight: 700;">Proporção (%)</th>
+                            <th style="padding: 12px 16px; font-weight: 700; text-align: center;">Pais Vinculados</th>
+                            {% if not is_public %}
+                            <th style="padding: 12px 18px; font-weight: 700; text-align: right;">Ações</th>
+                            {% endif %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for org in orgaos_ranking %}
+                        <tr style="border-bottom: 1px solid var(--border-color); transition: background-color 0.15s;" onmouseenter="this.style.backgroundColor='var(--bg-input)'" onmouseleave="this.style.backgroundColor='transparent'">
+                            <td style="padding: 12px 18px; font-weight: 700; color: var(--text-primary);">
+                                <div style="display: flex; align-items: center; gap: 10px;">
+                                    <div style="width: 10px; height: 10px; border-radius: 50%; background-color: {{ org.color }}; flex-shrink: 0;"></div>
+                                    <div>
+                                        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                                            <span>{{ org.nome }}</span>
+                                            {% if org.is_central %}
+                                            <span style="font-size: 10px; font-weight: 800; background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7; padding: 1px 7px; border-radius: 999px;">
+                                                🏛️ Órgão Central
+                                            </span>
+                                            {% elif org.id %}
+                                            <span style="font-size: 10px; font-weight: 700; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 1px 7px; border-radius: 999px;">
+                                                Conveniado
+                                            </span>
+                                            {% endif %}
+                                        </div>
+                                        {% if org.descricao %}
+                                        <div style="font-size: 11px; color: var(--text-secondary); font-weight: 500;">{{ org.descricao }}</div>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </td>
+                            <td style="padding: 12px 14px; text-align: center;">
+                                <span style="background-color: var(--bg-body); color: var(--text-primary); font-weight: 800; font-size: 11px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border-color);">
+                                    {{ org.sigla }}
+                                </span>
+                            </td>
+                            <td style="padding: 12px 16px; text-align: center; font-weight: 800; font-size: 14px; color: #1e40af;">
+                                {{ org.count_alunos }}
+                            </td>
+                            <td style="padding: 12px 16px; min-width: 150px;">
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <div style="flex: 1; height: 8px; background-color: var(--bg-input); border-radius: 4px; overflow: hidden;">
+                                        <div style="width: {{ org.pct_alunos|unlocalize }}%; height: 100%; background-color: {{ org.color }}; border-radius: 4px;"></div>
+                                    </div>
+                                    <span style="font-size: 12px; font-weight: 700; min-width: 42px; text-align: right; color: var(--text-primary);">
+                                        {{ org.pct_alunos }}%
+                                    </span>
+                                </div>
+                            </td>
+                            <td style="padding: 12px 16px; text-align: center; font-weight: 800; font-size: 14px; color: #6d28d9;">
+                                {{ org.count_pais }}
+                            </td>
+                            {% if not is_public %}
+                            <td style="padding: 12px 18px; text-align: right;">
+                                {% if org.id %}
+                                <a href="{% url 'presencas:lista_alunos' %}?orgao={{ org.id }}" style="display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 700; text-decoration: none; background-color: var(--brand-light); color: var(--brand-primary); border: 1px solid var(--border-color); transition: all 0.15s;" title="Ver alunos deste órgão">
+                                    <i data-lucide="eye" style="width: 13px; height: 13px;"></i> Ver Alunos
+                                </a>
+                                {% else %}
+                                <a href="{% url 'presencas:lista_alunos' %}" style="display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 700; text-decoration: none; background-color: var(--bg-body); color: var(--text-secondary); border: 1px solid var(--border-color);">
+                                    <i data-lucide="list" style="width: 13px; height: 13px;"></i> Ver Todos
+                                </a>
+                                {% endif %}
+                            </td>
+                            {% endif %}
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="{% if is_public %}5{% else %}6{% endif %}" style="padding: 24px; text-align: center; color: var(--text-secondary);">
+                                Nenhum órgão conveniado cadastrado no sistema.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- 5. MÓDULO I: CONTROLE DE FREQUÊNCIA                               -->
+    <!-- ================================================================= -->
+    <div style="margin-bottom: 32px;">
+        <h3 style="font-family: 'Outfit', sans-serif; font-size: 18px; font-weight: 700; color: var(--slate-800); display: flex; align-items: center; gap: 8px; margin-bottom: 16px;">
+            <i data-lucide="clipboard-check" style="width: 20px; height: 20px; color: var(--brand-primary);"></i>
+            Módulo I: Controle de Frequência
+        </h3>
+        <div class="metrics-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
+            {% if is_public %}
+            <div class="metric-card" onclick="window.location.href='?tab=relatorios&subtab=frequencia&date_start={{ date_start }}&date_end={{ date_end }}{% if classroom_filter %}&classroom={{ classroom_filter|urlencode }}{% endif %}'" style="border-left: 4px solid #10b981; cursor: pointer;">
+                <div class="metric-header">
+                    <span class="metric-title">Taxa de Assiduidade Geral</span>
+                    <div class="metric-icon-box" style="background-color: #ecfdf5; color: #10b981;"><i data-lucide="percent" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value" style="color: #065f46;">{{ metrics.assiduidade_rate }}%</div>
+                <div class="metric-footer" style="color: #047857;"><span>Presença média acumulada &middot; Ver relatório</span></div>
+            </div>
+
+            <div class="metric-card" onclick="window.location.href='?tab=relatorios&subtab=frequencia&date_start={{ date_start }}&date_end={{ date_end }}{% if classroom_filter %}&classroom={{ classroom_filter|urlencode }}{% endif %}'" style="border-left: 4px solid var(--brand-primary); cursor: pointer;">
+                <div class="metric-header">
+                    <span class="metric-title">Chamadas Registradas</span>
+                    <div class="metric-icon-box" style="background-color: var(--brand-light); color: var(--brand-primary);"><i data-lucide="clipboard-check" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value">{{ metrics.total_registros }}</div>
+                <div class="metric-footer text-secondary"><span>{{ metrics.total_presencas }} presentes e {{ metrics.total_faltas }} faltas &middot; Ver relatório</span></div>
+            </div>
+
+            <div class="metric-card" onclick="window.location.href='?tab=relatorios&subtab=faltas&justified=sim&date_start={{ date_start }}&date_end={{ date_end }}{% if classroom_filter %}&classroom={{ classroom_filter|urlencode }}{% endif %}{% if student_id_filter %}&student_id={{ student_id_filter }}{% endif %}'" style="border-left: 4px solid #f59e0b; cursor: pointer;">
+                <div class="metric-header">
+                    <span class="metric-title">Faltas Justificadas</span>
+                    <div class="metric-icon-box" style="background-color: #fffbeb; color: #f59e0b;"><i data-lucide="check-square" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value" style="color: #b45309;">{{ metrics.total_justificadas }}</div>
+                <div class="metric-footer" style="color: #b45309;"><span>com justificativa comunicada &middot; Ver relatório</span></div>
+            </div>
+
+            <div class="metric-card" onclick="window.location.href='?tab=relatorios&subtab=faltas&justified=nao&date_start={{ date_start }}&date_end={{ date_end }}{% if classroom_filter %}&classroom={{ classroom_filter|urlencode }}{% endif %}{% if student_id_filter %}&student_id={{ student_id_filter }}{% endif %}'" style="border-left: 4px solid #ef4444; cursor: pointer;">
+                <div class="metric-header">
+                    <span class="metric-title">Faltas Não Justificadas</span>
+                    <div class="metric-icon-box" style="background-color: #fef2f2; color: #ef4444;"><i data-lucide="x" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value" style="color: #991b1b;">{{ metrics.total_faltas_injust }}</div>
+                <div class="metric-footer" style="color: #991b1b;"><span>sem justificativa comunicada &middot; Ver relatório</span></div>
+            </div>
+            {% else %}
+            <div class="metric-card" onclick="window.location.href='{% url 'presencas:consulta_chamada' %}?tab=relatorios{% if date_end %}&daily_date={{ date_end }}{% endif %}{% if classroom_filter %}&weekly_room={{ classroom_filter|urlencode }}{% endif %}'" style="border-left: 4px solid #10b981; cursor: pointer;">
+                <div class="metric-header">
+                    <span class="metric-title">Taxa de Assiduidade Geral</span>
+                    <div class="metric-icon-box" style="background-color: #ecfdf5; color: #10b981;"><i data-lucide="percent" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value" style="color: #065f46;">{{ metrics.assiduidade_rate }}%</div>
+                <div class="metric-footer" style="color: #047857;"><span>Presença média acumulada &middot; Clique para ver</span></div>
+            </div>
+
+            <div class="metric-card" onclick="window.location.href='{% url 'presencas:consulta_chamada' %}?tab=consulta&filter_type=custom&date_start={{ date_start }}&date_end={{ date_end }}{% if classroom_filter %}&classroom={{ classroom_filter|urlencode }}{% endif %}{% if student_id_filter %}&student_id={{ student_id_filter }}{% endif %}'" style="border-left: 4px solid var(--brand-primary); cursor: pointer;">
+                <div class="metric-header">
+                    <span class="metric-title">Chamadas Registradas</span>
+                    <div class="metric-icon-box" style="background-color: var(--brand-light); color: var(--brand-primary);"><i data-lucide="clipboard-check" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value">{{ metrics.total_registros }}</div>
+                <div class="metric-footer text-secondary"><span>{{ metrics.total_presencas }} presentes e {{ metrics.total_faltas }} faltas &middot; Clique para ver</span></div>
+            </div>
+
+            <div class="metric-card" onclick="window.location.href='{% url 'presencas:consulta_chamada' %}?tab=consulta&filter_type=custom&date_start={{ date_start }}&date_end={{ date_end }}&status=JUSTIFICADO{% if classroom_filter %}&classroom={{ classroom_filter|urlencode }}{% endif %}{% if student_id_filter %}&student_id={{ student_id_filter }}{% endif %}'" style="border-left: 4px solid #f59e0b; cursor: pointer;">
+                <div class="metric-header">
+                    <span class="metric-title">Faltas Justificadas</span>
+                    <div class="metric-icon-box" style="background-color: #fffbeb; color: #f59e0b;"><i data-lucide="check-square" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value" style="color: #b45309;">{{ metrics.total_justificadas }}</div>
+                <div class="metric-footer" style="color: #b45309;"><span>com justificativa comunicada &middot; Clique para ver</span></div>
+            </div>
+
+            <div class="metric-card" onclick="window.location.href='{% url 'presencas:consulta_chamada' %}?tab=consulta&filter_type=custom&date_start={{ date_start }}&date_end={{ date_end }}&status=AUSENTE{% if classroom_filter %}&classroom={{ classroom_filter|urlencode }}{% endif %}{% if student_id_filter %}&student_id={{ student_id_filter }}{% endif %}'" style="border-left: 4px solid #ef4444; cursor: pointer;">
+                <div class="metric-header">
+                    <span class="metric-title">Faltas Não Justificadas</span>
+                    <div class="metric-icon-box" style="background-color: #fef2f2; color: #ef4444;"><i data-lucide="x" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value" style="color: #991b1b;">{{ metrics.total_faltas_injust }}</div>
+                <div class="metric-footer" style="color: #991b1b;"><span>sem justificativa comunicada &middot; Clique para ver</span></div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- 5A. MÓDULO II: CADERNO DE REGISTROS SEAMI                         -->
+    <!-- ================================================================= -->
+    <div style="margin-bottom: 32px;">
+        <h3 style="font-family: 'Outfit', sans-serif; font-size: 18px; font-weight: 700; color: var(--slate-800); display: flex; align-items: center; gap: 8px; margin-bottom: 16px;">
+            <i data-lucide="book-open" style="width: 20px; height: 20px; color: #be185d;"></i>
+            Módulo II: Caderno de Registros SEAMI
+        </h3>
+        <div class="metrics-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
+            {% if is_public %}
+            <div class="metric-card metric-atrasos">
+                <div class="metric-header"><span class="metric-title">Atrasos</span><div class="metric-icon-box"><i data-lucide="clock" style="width: 18px; height: 18px;"></i></div></div>
+                <div class="metric-value">{{ metrics.delays_count }}</div>
+                <div class="metric-footer text-atrasos"><i data-lucide="trending-up" style="width: 14px; height: 14px;"></i><span>{{ metrics.delays_minutes }} min acumulados</span></div>
+            </div>
+
+            <div class="metric-card metric-faltas">
+                <div class="metric-header"><span class="metric-title">Faltas no Caderno</span><div class="metric-icon-box"><i data-lucide="calendar-x" style="width: 18px; height: 18px;"></i></div></div>
+                <div class="metric-value">{{ metrics.caderno_faltas_count }}</div>
+                <div class="metric-footer text-faltas"><span>{{ metrics.caderno_faltas_justificadas }} justificadas no caderno</span></div>
+            </div>
+
+            <div class="metric-card metric-atestados">
+                <div class="metric-header"><span class="metric-title">Atestados Médicos</span><div class="metric-icon-box"><i data-lucide="activity" style="width: 18px; height: 18px;"></i></div></div>
+                <div class="metric-value">{{ metrics.atestados_count }}</div>
+                <div class="metric-footer text-atestados"><span>{{ metrics.atestados_ativos_hoje }} atestados ativos no período</span></div>
+            </div>
+
+            <div class="metric-card metric-saidas">
+                <div class="metric-header"><span class="metric-title">Saídas Antecipadas</span><div class="metric-icon-box"><i data-lucide="log-out" style="width: 18px; height: 18px;"></i></div></div>
+                <div class="metric-value">{{ metrics.saidas_count }}</div>
+                <div class="metric-footer text-saidas"><span>{{ metrics.saidas_retornos }} com retorno programado</span></div>
+            </div>
+
+            <div class="metric-card metric-amamentacao">
+                <div class="metric-header"><span class="metric-title">Espaço Materno</span><div class="metric-icon-box"><i data-lucide="heart" style="width: 18px; height: 18px;"></i></div></div>
+                <div class="metric-value">{{ metrics.espaco_materno_count }}</div>
+                <div class="metric-footer text-amamentacao"><span>🤱 {{ metrics.amamentacao_count }} amamentação &middot; 🍼 {{ metrics.extracao_count }} extração</span></div>
+            </div>
+            {% else %}
+            <a class="metric-card metric-atrasos" href="{% url 'caderno_seami' 'atrasos' %}" style="cursor: pointer;">
+                <div class="metric-header"><span class="metric-title">Atrasos</span><div class="metric-icon-box"><i data-lucide="clock" style="width: 18px; height: 18px;"></i></div></div>
+                <div class="metric-value">{{ metrics.delays_count }}</div>
+                <div class="metric-footer text-atrasos"><i data-lucide="trending-up" style="width: 14px; height: 14px;"></i><span>{{ metrics.delays_minutes }} min acumulados</span></div>
+            </a>
+
+            <a class="metric-card metric-faltas" href="{% url 'caderno_seami' 'faltas' %}" style="cursor: pointer;">
+                <div class="metric-header"><span class="metric-title">Faltas no Caderno</span><div class="metric-icon-box"><i data-lucide="calendar-x" style="width: 18px; height: 18px;"></i></div></div>
+                <div class="metric-value">{{ metrics.caderno_faltas_count }}</div>
+                <div class="metric-footer text-faltas"><span>{{ metrics.caderno_faltas_justificadas }} justificadas no caderno</span></div>
+            </a>
+
+            <a class="metric-card metric-atestados" href="{% url 'caderno_seami' 'atestados' %}" style="cursor: pointer;">
+                <div class="metric-header"><span class="metric-title">Atestados Médicos</span><div class="metric-icon-box"><i data-lucide="activity" style="width: 18px; height: 18px;"></i></div></div>
+                <div class="metric-value">{{ metrics.atestados_count }}</div>
+                <div class="metric-footer text-atestados"><span>{{ metrics.atestados_ativos_hoje }} atestados ativos no período</span></div>
+            </a>
+
+            <a class="metric-card metric-saidas" href="{% url 'caderno_seami' 'saidas' %}" style="cursor: pointer;">
+                <div class="metric-header"><span class="metric-title">Saídas Antecipadas</span><div class="metric-icon-box"><i data-lucide="log-out" style="width: 18px; height: 18px;"></i></div></div>
+                <div class="metric-value">{{ metrics.saidas_count }}</div>
+                <div class="metric-footer text-saidas"><span>{{ metrics.saidas_retornos }} com retorno programado</span></div>
+            </a>
+
+            <a class="metric-card metric-amamentacao" href="{% url 'caderno_seami' 'amamentacao' %}" style="cursor: pointer;">
+                <div class="metric-header"><span class="metric-title">Espaço Materno</span><div class="metric-icon-box"><i data-lucide="heart" style="width: 18px; height: 18px;"></i></div></div>
+                <div class="metric-value">{{ metrics.espaco_materno_count }}</div>
+                <div class="metric-footer text-amamentacao"><span>🤱 {{ metrics.amamentacao_count }} amamentação &middot; 🍼 {{ metrics.extracao_count }} extração</span></div>
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- 5B. MÓDULO III: DASHBOARD DE ENFERMAGEM NO PAINEL GERAL           -->
+    <!-- ================================================================= -->
+    <div style="margin-bottom: 32px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px;">
+            <div>
+                <h3 style="font-family: 'Outfit', sans-serif; font-size: 18px; font-weight: 700; color: var(--slate-800); display: flex; align-items: center; gap: 8px; margin: 0;">
+                    <i data-lucide="stethoscope" style="width: 20px; height: 20px; color: #059669;"></i>
+                    Módulo III: Enfermagem & Atendimentos Clínicos
+                </h3>
+                <p style="margin: 3px 0 0 0; font-size: 12.5px; color: var(--text-secondary);">
+                    Indicadores de enfermagem, saídas imediatas, afastamentos e atendimentos recentes ({{ date_start_formatted }} a {{ date_end_formatted }}).
+                </p>
+            </div>
+            {% if not is_public %}
+            <a href="{% url 'core:enfermaria' %}?date_start={{ date_start }}&date_end={{ date_end }}{% if classroom_filter %}&classroom={{ classroom_filter|urlencode }}{% endif %}" style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: #047857; text-decoration: none; background: rgba(16,185,129,0.1); padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(16,185,129,0.28);">
+                <i data-lucide="stethoscope" style="width: 15px; height: 15px;"></i>
+                <span>Abrir Módulo Enfermagem</span>
+            </a>
+            {% endif %}
+        </div>
+
+        <div class="metrics-grid" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 18px;">
+            {% if is_public %}
+            <div class="metric-card" style="border-left: 4px solid #10b981;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Atendimentos Realizados</span>
+                    <div class="metric-icon-box" style="background-color: #ecfdf5; color: #10b981;"><i data-lucide="stethoscope" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value" style="color: #047857;">{{ enfermaria_dashboard.total }}</div>
+                <div class="metric-footer" style="color: #047857;"><span>Registros clínicos no período</span></div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #f59e0b;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Saídas Imediatas</span>
+                    <div class="metric-icon-box" style="background-color: #fffbeb; color: #f59e0b;"><i data-lucide="log-out" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value" style="color: #b45309;">{{ enfermaria_dashboard.saidas_imediatas }}</div>
+                <div class="metric-footer" style="color: #b45309;"><span>Saídas antecipadas por saúde</span></div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #ef4444;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Afastamentos Médicos</span>
+                    <div class="metric-icon-box" style="background-color: #fef2f2; color: #ef4444;"><i data-lucide="heart-pulse" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value" style="color: #b91c1c;">{{ enfermaria_dashboard.afastamentos }}</div>
+                <div class="metric-footer" style="color: #b91c1c;"><span>Com retorno em data posterior</span></div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #0284c7;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Crianças Atendidas</span>
+                    <div class="metric-icon-box" style="background-color: #e0f2fe; color: #0284c7;"><i data-lucide="baby" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value" style="color: #0369a1;">{{ enfermaria_dashboard.criancas_atendidas }}</div>
+                <div class="metric-footer" style="color: #0369a1;"><span>Alunos distintos no período</span></div>
+            </div>
+            {% else %}
+            <a class="metric-card" href="{% url 'core:enfermaria' %}?date_start={{ date_start }}&date_end={{ date_end }}" style="border-left: 4px solid #10b981; text-decoration: none; color: inherit;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Atendimentos Realizados</span>
+                    <div class="metric-icon-box" style="background-color: #ecfdf5; color: #10b981;"><i data-lucide="stethoscope" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value" style="color: #047857;">{{ enfermaria_dashboard.total }}</div>
+                <div class="metric-footer" style="color: #047857;"><span>Registros clínicos no período</span></div>
+            </a>
+
+            <a class="metric-card" href="{% url 'core:enfermaria' %}?date_start={{ date_start }}&date_end={{ date_end }}" style="border-left: 4px solid #f59e0b; text-decoration: none; color: inherit;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Saídas Imediatas</span>
+                    <div class="metric-icon-box" style="background-color: #fffbeb; color: #f59e0b;"><i data-lucide="log-out" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value" style="color: #b45309;">{{ enfermaria_dashboard.saidas_imediatas }}</div>
+                <div class="metric-footer" style="color: #b45309;"><span>Saídas antecipadas por saúde</span></div>
+            </a>
+
+            <a class="metric-card" href="{% url 'core:enfermaria' %}?date_start={{ date_start }}&date_end={{ date_end }}" style="border-left: 4px solid #ef4444; text-decoration: none; color: inherit;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Afastamentos Médicos</span>
+                    <div class="metric-icon-box" style="background-color: #fef2f2; color: #ef4444;"><i data-lucide="heart-pulse" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value" style="color: #b91c1c;">{{ enfermaria_dashboard.afastamentos }}</div>
+                <div class="metric-footer" style="color: #b91c1c;"><span>Com retorno em data posterior</span></div>
+            </a>
+
+            <a class="metric-card" href="{% url 'core:enfermaria' %}?date_start={{ date_start }}&date_end={{ date_end }}" style="border-left: 4px solid #0284c7; text-decoration: none; color: inherit;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Crianças Atendidas</span>
+                    <div class="metric-icon-box" style="background-color: #e0f2fe; color: #0284c7;"><i data-lucide="baby" style="width: 18px; height: 18px;"></i></div>
+                </div>
+                <div class="metric-value" style="color: #0369a1;">{{ enfermaria_dashboard.criancas_atendidas }}</div>
+                <div class="metric-footer" style="color: #0369a1;"><span>Alunos distintos no período</span></div>
+            </a>
+            {% endif %}
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 18px;">
+            <div class="chart-card">
+                <div class="chart-header">
+                    <div class="chart-title"><i data-lucide="activity" style="color: #059669;"></i><span>Principais Motivos de Atendimento (Enfermagem)</span></div>
+                </div>
+                <div class="chart-container" style="height: 245px; position: relative;">
+                    <canvas id="chart-enfermaria-motivos"></canvas>
+                </div>
+            </div>
+
+            <div class="chart-card" style="padding: 0; overflow: hidden;">
+                <div style="padding: 14px 18px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+                    <div style="font-size: 14px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 7px;">
+                        <span>🩺</span>
+                        <span>Últimos Atendimentos de Enfermagem</span>
+                    </div>
+                    <span style="font-size: 11.5px; color: var(--text-secondary); font-weight: 600;">{{ enfermaria_dashboard.recentes|length }} recente(s)</span>
+                </div>
+                <div style="max-height: 265px; overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px;">
+                    {% for at in enfermaria_dashboard.recentes %}
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 9px 12px; border-radius: 8px; background: var(--bg-body); border: 1px solid var(--border-color);">
+                        <div style="min-width: 0;">
+                            <div style="font-weight: 700; font-size: 13px; color: var(--text-primary);">{{ at.aluno_nome }} <span style="font-weight: 600; font-size: 11.5px; color: var(--text-secondary);">· Sala {{ at.turma_nome }}</span></div>
+                            <div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">{{ at.motivo }}{% if at.cid %} · <strong>CID {{ at.cid }}</strong>{% endif %}</div>
+                        </div>
+                        <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
+                            <span style="font-size: 11px; font-weight: 700; color: var(--text-secondary);">{{ at.data_fmt }}{% if at.horario_fmt %} {{ at.horario_fmt }}{% endif %}</span>
+                            <div style="display: flex; gap: 4px;">
+                                {% if at.saida_imediata %}<span style="font-size: 10px; font-weight: 700; background: #fffbeb; color: #b45309; border: 1px solid #fde68a; padding: 1px 6px; border-radius: 999px;">Saída Imediata</span>{% endif %}
+                                {% if at.afastamento %}<span style="font-size: 10px; font-weight: 700; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 1px 6px; border-radius: 999px;">Afastamento</span>{% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div style="text-align: center; padding: 36px 12px; color: var(--text-secondary); font-size: 13px;">
+                        Nenhum atendimento de enfermagem registrado no período selecionado.
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- 5C. MÓDULO VI: INFORMAÇÕES DE CONTRATOS & EMPENHOS NO PAINEL      -->
+    <!-- ================================================================= -->
+    {% if pode_ver_contratos and contratos_dashboard %}
+    <div style="margin-bottom: 32px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px;">
+            <div>
+                <h3 style="font-family: 'Outfit', sans-serif; font-size: 18px; font-weight: 700; color: var(--slate-800); display: flex; align-items: center; gap: 8px; margin: 0;">
+                    <i data-lucide="file-signature" style="width: 20px; height: 20px; color: #2563eb;"></i>
+                    Módulo VI: Gestão Contratual & Empenhos
+                </h3>
+                <p style="margin: 3px 0 0 0; font-size: 12.5px; color: var(--text-secondary);">
+                    Acompanhamento de contratos vigentes, empenhos, saldo já pago e quanto falta para finalizar.
+                </p>
+            </div>
+            {% if not is_public %}
+            <a href="{% url 'core:gestao_contratual' %}?tab=contratos" style="display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: #1d4ed8; text-decoration: none; background: rgba(37,99,235,0.09); padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(37,99,235,0.24);">
+                <i data-lucide="file-signature" style="width: 15px; height: 15px;"></i>
+                <span>Abrir Gestão Contratual</span>
+            </a>
+            {% endif %}
+        </div>
+
+        {% if contratos_dashboard.total_contratos_com_alerta > 0 %}
+        <div style="background: linear-gradient(135deg, #fef2f2 0%, #fff7ed 100%); border: 1.5px solid #fca5a5; border-left: 5px solid #dc2626; border-radius: var(--radius-md); padding: 13px 18px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div style="display: flex; align-items: center; gap: 10px; font-size: 13px; color: #991b1b;">
+                <span style="font-size: 20px;">🚨</span>
+                <div>
+                    <strong>Alerta de Empenho / Pagamento:</strong>
+                    {{ contratos_dashboard.total_contratos_com_alerta }} contrato(s) com mês atual ou anterior sem pagamento liquidado
+                    ({% for al in contratos_dashboard.alertas_contratos %}{% if is_public %}<strong style="color: #991b1b;">{{ al.numero_contrato }}</strong>{% else %}<a href="{% url 'core:contrato_detalhe' al.contrato_id %}" style="color: #991b1b; font-weight: 800; text-decoration: underline;">{{ al.numero_contrato }}</a>{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}).
+                </div>
+            </div>
+            {% if not is_public %}
+            <a href="{% url 'core:gestao_contratual' %}?tab=contratos" style="padding: 6px 12px; border-radius: 7px; background: #dc2626; color: #ffffff; font-size: 12px; font-weight: 700; text-decoration: none;">
+                Verificar Empenhos
+            </a>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="metrics-grid" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 18px;">
+            <div class="metric-card" style="border-left: 4px solid #2563eb;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Contratos Vigentes</span>
+                    <div class="metric-icon-box" style="background: #dbeafe; color: #2563eb; font-size: 16px;">📄</div>
+                </div>
+                <div class="metric-value" style="color: #1e40af;">{{ contratos_dashboard.total_vigentes }}</div>
+                <div class="metric-footer" style="color: #2563eb;"><span>de {{ contratos_dashboard.total_contratos }} cadastrado(s)</span></div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #7c3aed;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Valor Mensal / Anual</span>
+                    <div class="metric-icon-box" style="background: #ede9fe; color: #7c3aed; font-size: 16px;">📆</div>
+                </div>
+                <div class="metric-value" style="font-size: 20px; color: #5b21b6;">{{ contratos_dashboard.soma_mensal_fmt }}</div>
+                <div class="metric-footer" style="color: #6d28d9;"><span>Anual: {{ contratos_dashboard.soma_anual_fmt }}</span></div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #059669;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Já Pago (Quanto já foi)</span>
+                    <div class="metric-icon-box" style="background: #d1fae5; color: #059669; font-size: 16px;">✅</div>
+                </div>
+                <div class="metric-value" style="font-size: 20px; color: #065f46;">{{ contratos_dashboard.soma_ja_pago_fmt }}</div>
+                <div class="metric-footer" style="color: #047857;"><span>{{ contratos_dashboard.pct_global }}% do total contratado</span></div>
+            </div>
+
+            <div class="metric-card" style="border-left: 4px solid #d97706;">
+                <div class="metric-header">
+                    <span class="metric-title" style="font-weight: 700;">Falta p/ Finalizar</span>
+                    <div class="metric-icon-box" style="background: #fef3c7; color: #d97706; font-size: 16px;">⏳</div>
+                </div>
+                <div class="metric-value" style="font-size: 20px; color: #92400e;">{{ contratos_dashboard.soma_falta_finalizar_fmt }}</div>
+                <div class="metric-footer" style="color: #b45309;"><span>Total contratos: {{ contratos_dashboard.soma_total_contratos_fmt }}</span></div>
+            </div>
+        </div>
+
+        <!-- Barra Global Dinâmica de Execução dos Contratos Vigentes -->
+        <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px 18px; margin-bottom: 16px; box-shadow: var(--shadow-sm);">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+                <span style="font-size: 12.5px; font-weight: 800; color: var(--text-primary); display: inline-flex; align-items: center; gap: 6px;">
+                    <span>📊</span> Execução Global dos Contratos Vigentes
+                </span>
+                <span style="font-size: 12px; font-weight: 800; color: #047857;">
+                    <span class="dash-pct-counter" data-target="{{ contratos_dashboard.pct_global|unlocalize }}">0</span>% liquidado ({{ contratos_dashboard.soma_ja_pago_fmt }} de {{ contratos_dashboard.soma_total_contratos_fmt }})
+                </span>
+            </div>
+            <div class="dash-ct-track" title="Já pago: {{ contratos_dashboard.soma_ja_pago_fmt }} ({{ contratos_dashboard.pct_global }}%) | Empenhado em aberto: {{ contratos_dashboard.soma_empenhado_pendente_fmt }} ({{ contratos_dashboard.pct_empenhado_pendente_global }}%) | Falta: {{ contratos_dashboard.soma_falta_finalizar_fmt }}">
+                <div class="dash-ct-seg dash-ct-paid" data-width="{{ contratos_dashboard.pct_global|unlocalize }}" style="width: 0%;"></div>
+                {% if contratos_dashboard.pct_empenhado_pendente_global > 0 %}
+                <div class="dash-ct-seg dash-ct-committed" data-width="{{ contratos_dashboard.pct_empenhado_pendente_global|unlocalize }}" style="width: 0%;"></div>
+                {% endif %}
+            </div>
+            <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 7px; font-size: 11px; color: var(--text-secondary);">
+                <span style="display: inline-flex; align-items: center; gap: 5px;"><span style="width: 9px; height: 9px; border-radius: 3px; background: linear-gradient(90deg, #10b981, #059669); display: inline-block;"></span> Já Pago ({{ contratos_dashboard.pct_global }}%)</span>
+                <span style="display: inline-flex; align-items: center; gap: 5px;"><span style="width: 9px; height: 9px; border-radius: 3px; background: repeating-linear-gradient(45deg, #8b5cf6, #8b5cf6 3px, #c4b5fd 3px, #c4b5fd 6px); display: inline-block;"></span> Empenhado em aberto ({{ contratos_dashboard.pct_empenhado_pendente_global }}%)</span>
+                <span style="display: inline-flex; align-items: center; gap: 5px;"><span style="width: 9px; height: 9px; border-radius: 3px; background: #e2e8f0; border: 1px solid #cbd5e1; display: inline-block;"></span> Falta p/ finalizar ({{ contratos_dashboard.soma_falta_finalizar_fmt }})</span>
+            </div>
+        </div>
+
+        <div class="chart-card" style="padding: 0; overflow: hidden;">
+            <div style="overflow-x: auto;">
+                <table style="width: 100%; border-collapse: collapse; font-size: 12.5px; text-align: left;">
+                    <thead>
+                        <tr style="background: var(--bg-body); border-bottom: 1px solid var(--border-color); color: var(--text-secondary); font-size: 11px; text-transform: uppercase;">
+                            <th style="padding: 11px 16px;">Contrato / Fornecedor</th>
+                            <th style="padding: 11px 14px;">Vigência</th>
+                            <th style="padding: 11px 14px; text-align: right;">Já Pago</th>
+                            <th style="padding: 11px 14px; text-align: right;">Falta Finalizar</th>
+                            <th style="padding: 11px 14px; min-width: 150px;">Execução (Meses)</th>
+                            <th style="padding: 11px 14px; text-align: center;">Situação Mês Atual</th>
+                            {% if not is_public %}
+                            <th style="padding: 11px 16px; text-align: right;">Ação</th>
+                            {% endif %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ct in contratos_dashboard.contratos_list %}
+                        <tr style="border-bottom: 1px solid var(--border-color);">
+                            <td style="padding: 11px 16px;">
+                                <div style="font-weight: 800; color: var(--text-primary);">{{ ct.numero_contrato }}</div>
+                                <div style="font-size: 11.5px; color: var(--text-secondary);">{{ ct.empresa_contratada|default:ct.objeto|truncatechars:48 }}</div>
+                            </td>
+                            <td style="padding: 11px 14px; font-size: 11.5px; color: var(--text-secondary); white-space: nowrap;">
+                                {{ ct.data_inicio }} a {{ ct.data_fim }}
+                            </td>
+                            <td style="padding: 11px 14px; text-align: right; font-weight: 800; color: #047857; white-space: nowrap;">{{ ct.valor_ja_pago_fmt }}</td>
+                            <td style="padding: 11px 14px; text-align: right; font-weight: 800; color: #b45309; white-space: nowrap;">{{ ct.valor_falta_finalizar_fmt }}</td>
+                            <td style="padding: 11px 14px; min-width: 195px;">
+                                <div style="display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 800; margin-bottom: 4px;">
+                                    <span style="color: #047857;"><span class="dash-pct-counter" data-target="{{ ct.pct_executado|unlocalize }}">0</span>% pago</span>
+                                    <span style="color: var(--text-secondary);">{{ ct.meses_pagos_count }}/{{ ct.total_meses }}m</span>
+                                </div>
+                                <div style="position: relative; padding: 2px 0;">
+                                    <div class="dash-ct-track" style="height: 10px;" title="Já pago: {{ ct.valor_ja_pago_fmt }} ({{ ct.pct_executado }}%) | Empenhado em aberto: {{ ct.valor_empenhado_pendente_fmt }} | Falta: {{ ct.valor_falta_finalizar_fmt }} | Tempo decorrido: {{ ct.pct_tempo_decorrido }}%">
+                                        <div class="dash-ct-seg dash-ct-paid" data-width="{{ ct.pct_executado|unlocalize }}" style="width: 0%;"></div>
+                                        {% if ct.pct_empenhado_pendente > 0 %}
+                                        <div class="dash-ct-seg dash-ct-committed" data-width="{{ ct.pct_empenhado_pendente|unlocalize }}" style="width: 0%;"></div>
+                                        {% endif %}
+                                    </div>
+                                    {% if ct.pct_tempo_decorrido > 0 and ct.pct_tempo_decorrido < 100 %}
+                                    <div style="position: absolute; top: 0; bottom: 0; left: {{ ct.pct_tempo_decorrido|unlocalize }}%; width: 2px; background: #2563eb; transform: translateX(-50%); pointer-events: none;" title="Mês atual ({{ ct.pct_tempo_decorrido }}% do prazo)"></div>
+                                    {% endif %}
+                                </div>
+                            </td>
+                            <td style="padding: 11px 14px; text-align: center;">
+                                {% if ct.tem_alerta_mes_atual %}
+                                <span style="background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px;">🚨 Mês Não Pago</span>
+                                {% elif ct.tem_alerta %}
+                                <span style="background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px;">⚠️ {{ ct.total_alertas }} Pendência(s)</span>
+                                {% else %}
+                                <span style="background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px;">✅ Em Dia</span>
+                                {% endif %}
+                            </td>
+                            {% if not is_public %}
+                            <td style="padding: 11px 16px; text-align: right;">
+                                <a href="{% url 'core:contrato_detalhe' ct.id %}" style="display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 700; text-decoration: none; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;">
+                                    Ver Detalhes
+                                </a>
+                            </td>
+                            {% endif %}
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="{% if is_public %}6{% else %}7{% endif %}" style="padding: 24px; text-align: center; color: var(--text-secondary);">Nenhum contrato vigente cadastrado.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ================================================================= -->
+    <!-- 6. MÓDULO I: GRÁFICOS DE FREQUÊNCIA & ASSIDUIDADE                 -->
+    <!-- ================================================================= -->
+    <div style="margin-top: 24px; margin-bottom: 32px;">
+        <h3 style="font-family: 'Outfit', sans-serif; font-size: 18px; font-weight: 700; color: var(--slate-800); display: flex; align-items: center; gap: 8px; margin-bottom: 16px;">
+            <i data-lucide="bar-chart-2" style="width: 20px; height: 20px; color: var(--brand-primary);"></i>
+            Módulo I: Gráficos de Frequência & Assiduidade
+        </h3>
+
+        <div class="charts-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(450px, 1fr)); gap: 20px;">
+            <!-- 1. Taxa de Assiduidade por Sala (Bar) -->
+            <div class="chart-card">
+                <div class="chart-header">
+                    <div class="chart-title"><i data-lucide="bar-chart-2"></i><span>Taxa de Assiduidade por Sala</span></div>
+                </div>
+                <div class="chart-container" style="height: 280px; position: relative;">
+                    <canvas id="chart-1"></canvas>
+                </div>
+            </div>
+
+            <!-- 2. Evolução Diária da Frequência (Line Area) -->
+            <div class="chart-card">
+                <div class="chart-header">
+                    <div class="chart-title"><i data-lucide="trending-up"></i><span>Evolução Diária da Frequência</span></div>
+                </div>
+                <div class="chart-container" style="height: 280px; position: relative;">
+                    <canvas id="chart-2"></canvas>
+                </div>
+            </div>
+
+            <!-- 3. Faltas por Aluno no Período (Stacked Bar) -->
+            <div class="chart-card" style="grid-column: 1 / -1;">
+                <div class="chart-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                    <div class="chart-title"><i data-lucide="calendar-x"></i><span>Faltas por Aluno no Período — Justificadas vs Não Justificadas</span></div>
+                    <button type="button" class="btn-ver-todos" onclick="openRankingModal('falta')">
+                        <i data-lucide="list" style="width: 14px; height: 14px;"></i> Ver todos
+                    </button>
+                </div>
+                <div class="chart-container" style="height: 300px; position: relative;">
+                    <canvas id="chart-7"></canvas>
+                </div>
+            </div>
+
+            <!-- 4. Atrasos por Aluno no Período (Stacked Bar) -->
+            <div class="chart-card" style="grid-column: 1 / -1;">
+                <div class="chart-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                    <div class="chart-title"><i data-lucide="clock"></i><span>Atrasos por Aluno no Período — Justificados vs Não Justificados</span></div>
+                    <button type="button" class="btn-ver-todos" onclick="openRankingModal('atraso')">
+                        <i data-lucide="list" style="width: 14px; height: 14px;"></i> Ver todos
+                    </button>
+                </div>
+                <div class="chart-container" style="height: 300px; position: relative;">
+                    <canvas id="chart-8"></canvas>
+                </div>
+            </div>
+
+            <!-- 5. Atestados Médicos por Aluno no Período (Bar) -->
+            <div class="chart-card" style="grid-column: 1 / -1;">
+                <div class="chart-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                    <div class="chart-title"><i data-lucide="activity"></i><span>Atestados Médicos por Aluno no Período</span></div>
+                    <button type="button" class="btn-ver-todos" onclick="openRankingModal('atestado')">
+                        <i data-lucide="list" style="width: 14px; height: 14px;"></i> Ver todos
+                    </button>
+                </div>
+                <div class="chart-container" style="height: 300px; position: relative;">
+                    <canvas id="chart-9"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- 7. MÓDULO II: GRÁFICOS DO CADERNO DE REGISTROS SEAMI              -->
+    <!-- ================================================================= -->
+    <div style="margin-top: 24px; margin-bottom: 40px;">
+        <h3 style="font-family: 'Outfit', sans-serif; font-size: 18px; font-weight: 700; color: var(--slate-800); display: flex; align-items: center; gap: 8px; margin-bottom: 16px;">
+            <i data-lucide="book-open" style="width: 20px; height: 20px; color: #be185d;"></i>
+            Módulo II: Gráficos do Caderno de Registros SEAMI
+        </h3>
+
+        <div class="charts-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(450px, 1fr)); gap: 20px;">
+            <!-- 1. Volume de Atrasos Mensal (Line) -->
+            <div class="chart-card">
+                <div class="chart-header">
+                    <div class="chart-title"><i data-lucide="clock"></i><span>Volume de Atrasos Mensal</span></div>
+                </div>
+                <div class="chart-container" style="height: 280px; position: relative;">
+                    <canvas id="chart-3"></canvas>
+                </div>
+            </div>
+
+            <!-- 2. Distribuição de Ocorrências (Donut) -->
+            <div class="chart-card">
+                <div class="chart-header">
+                    <div class="chart-title"><i data-lucide="pie-chart"></i><span>Distribuição de Ocorrências</span></div>
+                </div>
+                <div class="chart-container" style="height: 280px; position: relative;">
+                    <canvas id="chart-4"></canvas>
+                </div>
+            </div>
+
+            <!-- 3. Crianças com Mais Ocorrências no Caderno (Horizontal Bar) -->
+            <div class="chart-card" style="grid-column: 1 / -1;">
+                <div class="chart-header">
+                    <div class="chart-title"><i data-lucide="users"></i><span>Crianças com Mais Ocorrências no Caderno</span></div>
+                </div>
+                <div class="chart-container" style="height: 300px; position: relative;">
+                    <canvas id="chart-5"></canvas>
+                </div>
+            </div>
+
+            <!-- 4. Alunos Matriculados por Mês (Esquerda) & Calendário de Frequência Diária (Direita) -->
+            <div style="grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 20px;">
+                <!-- Coluna 1: 📈 Alunos Matriculados por Mês -->
+                <div class="chart-card">
+                    <div class="chart-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                        <div style="display: flex; flex-direction: column; gap: 2px;">
+                            <div class="chart-title" style="margin: 0; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                                <span style="font-size: 18px;">📈</span>
+                                <span>Alunos Matriculados por Mês</span>
+                            </div>
+                            <span style="font-size: 12px; color: var(--text-secondary);">
+                                Evolução do headcount de alunos ativos nos últimos 6 meses
+                            </span>
+                        </div>
+                        <span style="background-color: var(--color-primary-light); color: var(--color-primary); font-size: 11px; padding: 4px 10px; border-radius: 20px; font-weight: 700;">
+                            Alunos Matriculados
+                        </span>
+                    </div>
+                    <div class="chart-container" style="height: 300px; position: relative; margin-top: 10px;">
+                        <canvas id="chart-matriculados-mes"></canvas>
+                    </div>
+                </div>
+
+                <!-- Coluna 2: 📅 Calendário de Frequência Diária -->
+                <div class="chart-card">
+                    <div class="chart-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                        <div style="display: flex; flex-direction: column; gap: 2px;">
+                            <div class="chart-title" style="margin: 0; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                                <span style="font-size: 18px;">📅</span>
+                                <span>Calendário de Frequência Diária</span>
+                            </div>
+                            <span style="font-size: 12px; color: var(--text-secondary);">
+                                Frequência dos alunos em relação à quantidade de matriculados
+                            </span>
+                        </div>
+
+                        <!-- Navegador de Mês / Ano do Calendário -->
+                        <div style="display: flex; align-items: center; gap: 4px; background: var(--bg-input); padding: 4px; border-radius: 8px; border: 1px solid var(--border-color);">
+                            <button type="button" onclick="navigateCalendar(-1)" style="padding: 4px 8px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary); border-radius: 6px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 11px; transition: all 0.15s;" title="Mês Anterior" onmouseenter="this.style.background='var(--bg-body)'" onmouseleave="this.style.background='var(--bg-card)'">
+                                ◀
+                            </button>
+                            <span id="cal-current-month-label" style="font-size: 12px; font-weight: 800; color: var(--text-primary); min-width: 120px; text-align: center; user-select: none;">
+                                Carregando...
+                            </span>
+                            <button type="button" onclick="navigateCalendar(1)" style="padding: 4px 8px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary); border-radius: 6px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 11px; transition: all 0.15s;" title="Próximo Mês" onmouseenter="this.style.background='var(--bg-body)'" onmouseleave="this.style.background='var(--bg-card)'">
+                                ▶
+                            </button>
+                            <button type="button" onclick="resetCalendarToToday()" style="padding: 4px 8px; border: 1px solid transparent; background: var(--brand-primary); color: #ffffff; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; margin-left: 2px;" title="Ir para o mês atual">
+                                Hoje
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- GRID DO CALENDÁRIO -->
+                    <div style="margin-top: 12px;">
+                        <div style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; font-size: 11px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">
+                            <div>DOM</div><div>SEG</div><div>TER</div><div>QUA</div><div>QUI</div><div>SEX</div><div>SÁB</div>
+                        </div>
+                        <div id="calendar-days-grid" style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px;">
+                            <!-- Preenchido via JavaScript -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. Consolidado Mês a Mês: Frequência vs Matriculados (Stacked Bar) -->
+            <div class="chart-card" style="grid-column: 1 / -1;">
+                <div class="chart-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                    <div style="display: flex; flex-direction: column; gap: 2px;">
+                        <div class="chart-title" style="margin: 0; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                            <span style="font-size: 18px;">📊</span>
+                            <span>Consolidado Mês a Mês: Frequência vs Matriculados</span>
+                        </div>
+                        <span style="font-size: 12px; color: var(--text-secondary);">
+                            Relação entre média de alunos presentes (frequência) e ausentes empilhados até o total de matriculados por mês
+                        </span>
+                    </div>
+
+                    <!-- Seletor Interativo de Anos -->
+                    <div class="dash-year-selector" style="display: flex; align-items: center; gap: 4px; background: var(--bg-input); padding: 4px; border-radius: 8px; border: 1px solid var(--border-color); margin-left: auto; flex-wrap: wrap;">
+                        <span style="font-size: 11.5px; font-weight: 700; padding: 0 6px; color: var(--text-secondary);">Ano:</span>
+                        {% for y in available_years %}
+                        <button type="button" class="dash-year-btn {% if y == current_year %}active{% endif %}" onclick="changeFrequencyChartYear('{{ y }}')" id="btn-year-{{ y }}">
+                            {{ y }}
+                        </button>
+                        {% endfor %}
+                        <button type="button" class="dash-year-btn" onclick="changeFrequencyChartYear('all')" id="btn-year-all">
+                            Todos
+                        </button>
+                    </div>
+                </div>
+                <div class="chart-container" style="height: 320px; position: relative; margin-top: 10px;">
+                    <canvas id="chart-frequencia-mes-a-mes"></canvas>
+                </div>
+            </div>
+
+            <!-- 6. Registros do Espaço Materno por Dia (Line Diário: Amamentação & Sala de Extração) -->
+            <div class="chart-card" style="grid-column: 1 / -1;">
+                <div class="chart-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                    <div style="display: flex; flex-direction: column; gap: 2px;">
+                        <div class="chart-title" style="margin: 0; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                            <span style="font-size: 18px;">🤱</span>
+                            <span>Registros do Espaço Materno por Dia (Amamentação & Sala de Extração)</span>
+                        </div>
+                        <span style="font-size: 12px; color: var(--text-secondary);">
+                            Período: {{ date_start_formatted }} a {{ date_end_formatted }}
+                        </span>
+                    </div>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <span style="background-color: #fdf2f8; color: #db2777; font-size: 12px; padding: 5px 14px; border-radius: 20px; font-weight: 700; border: 1px solid #fbcfe8; display: inline-flex; align-items: center; gap: 6px;">
+                            <span>🤱</span> Amamentação: <strong>{{ amam_total }}</strong>
+                        </span>
+                        <span style="background-color: #faf5ff; color: #9333ea; font-size: 12px; padding: 5px 14px; border-radius: 20px; font-weight: 700; border: 1px solid #e9d5ff; display: inline-flex; align-items: center; gap: 6px;">
+                            <span>🍼</span> Sala de Extração: <strong>{{ extr_total|default:0 }}</strong>
+                        </span>
+                    </div>
+                </div>
+                <div class="chart-container" style="height: 290px; position: relative; margin-top: 10px;">
+                    <canvas id="chart-amamentacao-diaria"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- MODAL 1: ALUNOS DA TURMA SELECIONADA -->
+<div id="modal-class-students" class="modal-overlay" style="display: none;">
+    <div class="modal-card" style="max-width: 560px;" onclick="event.stopPropagation()">
+        <div class="modal-header" style="border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; padding: 16px 20px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <div id="class-modal-icon" style="width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; background: #e0f2fe; color: #0284c7;">
+                    👶
+                </div>
+                <div>
+                    <h3 id="class-modal-title" style="margin: 0; font-size: 17px; font-weight: 700; color: var(--text-primary);">Alunos da Sala</h3>
+                    <span id="class-modal-subtitle" style="font-size: 12.5px; color: var(--text-secondary);">Total: 0 crianças matriculadas</span>
+                </div>
+            </div>
+            <button onclick="closeClassModal()" style="background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text-secondary);">&times;</button>
+        </div>
+
+        <!-- Equipe Pedagógica Vinculada (Professores e Auxiliares) -->
+        <div id="class-modal-team" style="display: none; padding: 12px 20px; background-color: var(--bg-input, #f8fafc); border-bottom: 1px solid var(--border-color); flex-direction: column; gap: 6px;">
+            <div style="display: flex; align-items: flex-start; gap: 8px; font-size: 13px;">
+                <span style="font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 6px; min-width: 120px; flex-shrink: 0;">
+                    👩‍🏫 Professor(es):
+                </span>
+                <span id="class-modal-professores" style="color: var(--color-primary, #4f46e5); font-weight: 600;">-</span>
+            </div>
+            <div style="display: flex; align-items: flex-start; gap: 8px; font-size: 13px;">
+                <span style="font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 6px; min-width: 120px; flex-shrink: 0;">
+                    🤝 Auxiliar(es):
+                </span>
+                <span id="class-modal-auxiliares" style="color: var(--text-secondary); font-weight: 600;">-</span>
+            </div>
+        </div>
+
+        <div id="class-modal-list" style="max-height: 380px; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px;">
+            <!-- Preenchido dinamicamente via JS -->
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 2: DESLIGAMENTOS PREVISTOS -->
+<div id="modal-deactivations" class="modal-overlay" style="display: none;">
+    <div class="modal-card" style="max-width: 560px;" onclick="event.stopPropagation()">
+        <div class="modal-header" style="border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; padding: 16px 20px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <div style="width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; background: #fef3c7; color: #d97706;">
+                    👋
+                </div>
+                <div>
+                    <h3 style="margin: 0; font-size: 16.5px; font-weight: 700; color: var(--text-primary);">Desligamentos Previstos no Período</h3>
+                    <span style="font-size: 12px; color: var(--text-secondary);">Período: {{ date_start_formatted }} a {{ date_end_formatted }} &middot; Total: {{ desligamentos_count }}</span>
+                </div>
+            </div>
+            <button onclick="closeDeactivationModal()" style="background: none; border: none; font-size: 22px; cursor: pointer; color: var(--text-secondary);">&times;</button>
+        </div>
+        <div style="max-height: 400px; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 10px;">
+            {% for d in desligamentos %}
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px;">
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <span style="font-size: 22px;">🧒</span>
+                    <div>
+                        <div style="font-weight: 700; font-size: 14px; color: var(--text-primary);">{{ d.nome }}</div>
+                        <div style="font-size: 12px; color: var(--text-secondary);">
+                            Sala {{ d.turma.nome|default:"Geral" }} &middot; Turno: {{ d.get_turno_display }}
+                        </div>
+                    </div>
+                </div>
+                <div style="text-align: right;">
+                    <span style="background-color: #fee2e2; color: #b91c1c; font-size: 11px; padding: 4px 8px; border-radius: 6px; font-weight: 700; display: inline-block;">
+                        Saída: {{ d.data_desligamento|date:"d/m/Y" }}
+                    </span>
+                </div>
+            </div>
+            {% empty %}
+            <div style="text-align: center; padding: 30px; color: var(--text-secondary); font-size: 13.5px;">
+                Nenhum desligamento previsto para este período.
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 3: NOVAS MATRÍCULAS NO PERÍODO -->
+<div id="modal-enrollments" class="modal-overlay" style="display: none;">
+    <div class="modal-card" style="max-width: 560px;" onclick="event.stopPropagation()">
+        <div class="modal-header" style="border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; padding: 16px 20px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <div style="width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; background: #dcfce7; color: #16a34a;">
+                    👶
+                </div>
+                <div>
+                    <h3 style="margin: 0; font-size: 16.5px; font-weight: 700; color: var(--text-primary);">Novas Matrículas no Período</h3>
+                    <span style="font-size: 12px; color: var(--text-secondary);">Período: {{ date_start_formatted }} a {{ date_end_formatted }} &middot; Total: {{ novas_matriculas_count }}</span>
+                </div>
+            </div>
+            <button onclick="closeEnrollmentModal()" style="background: none; border: none; font-size: 22px; cursor: pointer; color: var(--text-secondary);">&times;</button>
+        </div>
+        <div style="max-height: 400px; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 10px;">
+            {% for m in novas_matriculas %}
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px;">
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <span style="font-size: 22px;">👶</span>
+                    <div>
+                        <div style="font-weight: 700; font-size: 14px; color: var(--text-primary);">{{ m.nome }}</div>
+                        <div style="font-size: 12px; color: var(--text-secondary);">
+                            Sala {{ m.turma.nome|default:"Geral" }} &middot; Turno: {{ m.get_turno_display }}
+                        </div>
+                    </div>
+                </div>
+                <div style="text-align: right;">
+                    <span style="background-color: #ecfdf5; color: #047857; font-size: 11px; padding: 4px 8px; border-radius: 6px; font-weight: 700; display: inline-block;">
+                        🎒 Entrada: {{ m.data_entrada|date:"d/m/Y"|default:"-" }}
+                    </span>
+                </div>
+            </div>
+            {% empty %}
+            <div style="text-align: center; padding: 30px; color: var(--text-secondary); font-size: 13.5px;">
+                Nenhuma nova matrícula registrada neste período.
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: QUANTIDADE MÁXIMA DE ALUNOS MATRICULADOS NO PERÍODO -->
+<div id="modal-alunos-periodo" class="modal-overlay" style="display: none; z-index: 1100;">
+    <div class="modal-card" style="max-width: 680px; width: 95%; border-radius: 16px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);" onclick="event.stopPropagation()">
+        <div class="modal-header" style="border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; padding: 18px 22px;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+                <div style="width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; background: #ede9fe; color: #7c3aed;">
+                    📊
+                </div>
+                <div>
+                    <h3 style="margin: 0; font-size: 17px; font-weight: 800; color: var(--text-primary); font-family: 'Outfit', sans-serif;">
+                        Máxima de Alunos Matriculados no Período
+                    </h3>
+                    <span style="font-size: 12px; color: var(--text-secondary);">
+                        Período {{ date_start_formatted }} a {{ date_end_formatted }} &middot; <strong style="color: #6d28d9;">{{ metrics.total_alunos_periodo }}</strong> aluno(s) (ativos, novos e desligados)
+                    </span>
+                </div>
+            </div>
+            <button onclick="closeAlunosPeriodoModal()" style="background: none; border: none; font-size: 24px; cursor: pointer; color: var(--text-secondary);">&times;</button>
+        </div>
+
+        <div style="padding: 14px 22px 6px 22px;">
+            <input type="text" id="search-alunos-periodo" placeholder="🔍 Pesquisar por nome, sala ou situação..." oninput="filterAlunosPeriodo(this.value)"
+                style="width: 100%; padding: 9px 14px; border-radius: 8px; border: 1.5px solid var(--border-color); background: var(--bg-input); color: var(--text-primary); font-size: 13.5px; outline: none; box-sizing: border-box;">
+        </div>
+
+        <div style="max-height: 440px; overflow-y: auto; padding: 12px 22px 20px 22px; display: flex; flex-direction: column; gap: 8px;">
+            {% for ap in alunos_periodo_modal_list %}
+            <div class="aluno-periodo-item" data-search="{{ ap.nome|lower }} {{ ap.turma_nome|lower }} {{ ap.status_label|lower }}" style="display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px; gap: 10px;">
+                <div style="min-width: 0;">
+                    <div style="font-weight: 700; font-size: 13.5px; color: var(--text-primary);">{{ ap.nome }}</div>
+                    <div style="font-size: 11.5px; color: var(--text-secondary); margin-top: 2px;">
+                        Sala <strong>{{ ap.turma_nome }}</strong> &middot; {{ ap.turno_display }}
+                        {% if ap.orgao_sigla %}&middot; 🏛️ {{ ap.orgao_sigla }}{% endif %}
+                        &middot; Entrada: {{ ap.data_entrada_fmt }}
+                    </div>
+                </div>
+                <span style="flex-shrink: 0; font-size: 11px; padding: 3px 9px; border-radius: 999px; font-weight: 700; {% if ap.status_tipo == 'desligado' %}background: #fffbeb; color: #b45309; border: 1px solid #fcd34d;{% elif ap.status_tipo == 'novo' %}background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7;{% else %}background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;{% endif %}">
+                    {{ ap.status_label }}
+                </span>
+            </div>
+            {% empty %}
+            <div style="text-align: center; padding: 30px; color: var(--text-secondary); font-size: 13.5px;">
+                Nenhum aluno encontrado para este período.
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: ALUNOS DO ÓRGÃO COM MAIOR NÚMERO DE CRIANÇAS -->
+<div id="modal-top-orgao-alunos" class="modal-overlay" style="display: none; z-index: 1100;">
+    <div class="modal-card" style="max-width: 640px; width: 95%; border-radius: 16px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);" onclick="event.stopPropagation()">
+        <div class="modal-header" style="border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; padding: 18px 22px;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+                <div style="width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; background: #d1fae5; color: #059669;">
+                    🏆
+                </div>
+                <div>
+                    <h3 style="margin: 0; font-size: 17px; font-weight: 800; color: var(--text-primary); font-family: 'Outfit', sans-serif;">
+                        {{ orgaos_stats.top_orgao_alunos.sigla }} &middot; {{ orgaos_stats.top_orgao_alunos.nome }}
+                    </h3>
+                    <span style="font-size: 12.5px; color: var(--text-secondary);">
+                        Órgão com maior número de crianças &middot; <strong style="color: #059669;">{{ orgaos_stats.top_orgao_alunos.count_alunos }}</strong> aluno(s) vinculados
+                    </span>
+                </div>
+            </div>
+            <button onclick="closeTopOrgaoModal()" style="background: none; border: none; font-size: 24px; cursor: pointer; color: var(--text-secondary);">&times;</button>
+        </div>
+
+        <!-- Barra de Busca Rápida -->
+        <div style="padding: 14px 22px 6px 22px;">
+            <div style="position: relative;">
+                <input
+                    type="text"
+                    id="search-top-orgao-alunos"
+                    placeholder="🔍 Pesquisar por nome do aluno ou sala..."
+                    oninput="filterTopOrgaoAlunos(this.value)"
+                    style="width: 100%; padding: 9px 14px; border-radius: 8px; border: 1.5px solid var(--border-color); background: var(--bg-input); color: var(--text-primary); font-size: 13.5px; outline: none; box-sizing: border-box;"
+                />
+            </div>
+        </div>
+
+        <!-- Lista de Crianças -->
+        <div id="top-orgao-alunos-container" style="max-height: 440px; overflow-y: auto; padding: 12px 22px 20px 22px; display: flex; flex-direction: column; gap: 10px;">
+            {% for a in top_orgao_alunos_list %}
+            <div class="top-orgao-aluno-item" data-name="{{ a.nome|lower }}" data-turma="{{ a.turma.nome|default:''|lower }}" style="display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; transition: all 0.15s;">
+                <div style="display: flex; align-items: center; gap: 12px; min-width: 0;">
+                    {% if a.foto %}
+                        <img src="{{ a.foto.url }}" alt="{{ a.nome }}" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 2px solid #10b981;">
+                    {% else %}
+                        <div style="width: 38px; height: 38px; border-radius: 50%; background: #ecfdf5; color: #059669; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; border: 1px solid #a7f3d0; flex-shrink: 0;">
+                            {{ a.nome|slice:":1"|upper }}
+                        </div>
+                    {% endif %}
+                    <div style="min-width: 0;">
+                        <div style="font-weight: 700; font-size: 13.5px; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                            {{ a.nome }}
+                        </div>
+                        <div style="font-size: 11.5px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; margin-top: 2px; flex-wrap: wrap;">
+                            <span>Sala <strong>{{ a.turma.nome|default:"Geral" }}</strong></span>
+                            {% if a.turno %}
+                                <span>&middot; {{ a.get_turno_display }}</span>
+                            {% endif %}
+                            {% if a.nome_responsavel %}
+                                <span>&middot; Resp: {{ a.nome_responsavel|truncatechars:22 }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                <div style="text-align: right; flex-shrink: 0; margin-left: 10px;">
+                    <span style="background-color: #ecfdf5; color: #047857; font-size: 11px; padding: 4px 9px; border-radius: 6px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">
+                        🏛️ {{ a.orgao.sigla|default:orgaos_stats.top_orgao_alunos.sigla }}
+                    </span>
+                </div>
+            </div>
+            {% empty %}
+            <div style="text-align: center; padding: 36px 20px; color: var(--text-secondary); font-size: 13.5px;">
+                Nenhum aluno vinculado a este órgão no momento.
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 4: RANKING GERAL DE FALTAS / ATRASOS / ATESTADOS (VER TODOS) -->
+<div id="modal-ranking-geral" class="modal-overlay" style="display: none; z-index: 1100;">
+    <div class="modal-card" style="max-width: 740px; width: 95%; border-radius: 16px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);" onclick="event.stopPropagation()">
+        <div class="modal-header" style="border-bottom: 1px solid var(--border-color); padding: 18px 24px; display: flex; align-items: center; justify-content: space-between;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+                <span id="ranking-modal-icon" style="font-size: 26px;">📅</span>
+                <div style="text-align: left;">
+                    <h3 id="ranking-modal-title" style="margin: 0; font-size: 18px; font-weight: 800; color: var(--text-primary); font-family: 'Outfit', sans-serif;">
+                        Ranking Geral
+                    </h3>
+                    <div style="font-size: 12px; color: var(--text-secondary); margin-top: 3px;">
+                        Total de alunos com registros: <strong id="ranking-modal-count" style="color: var(--text-primary);">0</strong>
+                        <span style="display: block; margin-top: 2px; font-size: 11px; color: var(--text-secondary);">
+                            Período: {{ date_start_formatted }} a {{ date_end_formatted }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+            <button onclick="closeRankingModal()" style="background: none; border: none; font-size: 22px; cursor: pointer; color: var(--text-secondary);">&times;</button>
+        </div>
+
+        <!-- Barra de Busca em Tempo Real -->
+        <div style="padding: 16px 24px 8px 24px;">
+            <input
+                type="text"
+                id="ranking-search-input"
+                placeholder="🔍 Pesquisar por nome do aluno ou sala..."
+                oninput="filterRankingTable()"
+                style="width: 100%; padding: 10px 14px; border-radius: 8px; border: 1.5px solid var(--border-color); background: var(--bg-input); color: var(--text-primary); font-size: 13.5px; outline: none; transition: border-color 0.2s; box-sizing: border-box;"
+            />
+        </div>
+
+        <!-- Corpo da Tabela de Ranking -->
+        <div style="max-height: 52vh; overflow-y: auto; padding: 8px 24px 20px 24px;">
+            <div id="ranking-table-container">
+                <!-- Inserido dinamicamente via JS -->
+            </div>
+        </div>
+
+        <div class="modal-footer" style="border-top: 1px solid var(--border-color); padding: 14px 24px; display: flex; justify-content: flex-end;">
+            <button type="button" class="secondary-btn" onclick="closeRankingModal()" style="padding: 8px 20px; font-size: 13px; border-radius: 8px; font-weight: 700; cursor: pointer;">Fechar</button>
+        </div>
+    </div>
+</div>
+
+<style>
+    .btn-ver-todos {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: var(--bg-card);
+        color: var(--brand-primary);
+        border: 1px solid var(--border-color);
+        padding: 5px 12px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .btn-ver-todos:hover {
+        background: var(--brand-light);
+        border-color: var(--brand-primary);
+        color: var(--brand-primary);
+        transform: translateY(-1px);
+    }
+    .dash-year-btn {
+        padding: 4px 10px;
+        border-radius: 6px;
+        border: none;
+        font-size: 11.5px;
+        font-weight: 700;
+        cursor: pointer;
+        background: transparent;
+        color: var(--text-primary);
+        transition: all 0.15s ease;
+    }
+    .dash-year-btn:hover {
+        background: rgba(99, 102, 241, 0.12);
+        color: var(--color-primary);
+    }
+    .dash-year-btn.active {
+        background: var(--brand-primary, #6366f1) !important;
+        color: #ffffff !important;
+    }
+    .dash-ct-track {
+        width: 100%;
+        height: 12px;
+        background: #e2e8f0;
+        border-radius: 999px;
+        overflow: hidden;
+        display: flex;
+        box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.12);
+    }
+    .dash-ct-seg {
+        height: 100%;
+        transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+        position: relative;
+        overflow: hidden;
+    }
+    .dash-ct-paid {
+        background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+    }
+    .dash-ct-paid::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(110deg, rgba(255,255,255,0) 20%, rgba(255,255,255,0.32) 50%, rgba(255,255,255,0) 80%);
+        animation: dashCtShimmer 2.6s infinite linear;
+    }
+    .dash-ct-committed {
+        background: repeating-linear-gradient(45deg, #8b5cf6, #8b5cf6 5px, #a78bfa 5px, #a78bfa 10px);
+        background-size: 20px 20px;
+        animation: dashCtStripes 1.4s infinite linear;
+    }
+    @keyframes dashCtShimmer {
+        0% { transform: translateX(-100%); }
+        100% { transform: translateX(100%); }
+    }
+    @keyframes dashCtStripes {
+        0% { background-position: 0 0; }
+        100% { background-position: 20px 0; }
+    }
+</style>

@@ -1,0 +1,810 @@
+<script>
+    function setPreset(presetName) {
+        const today = new Date();
+        const inputStart = document.getElementById('dashboard_date_start') || document.querySelector('#dashboard-filter-form input[name="date_start"]');
+        const inputEnd = document.getElementById('dashboard_date_end') || document.querySelector('#dashboard-filter-form input[name="date_end"]');
+        const presetInput = document.getElementById('preset-input');
+        const form = document.getElementById('dashboard-filter-form');
+
+        const formatDate = (d) => {
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        };
+
+        if (presetName === 'today') {
+            if (inputStart) inputStart.value = formatDate(today);
+            if (inputEnd) inputEnd.value = formatDate(today);
+        } else if (presetName === 'thisMonth') {
+            const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+            const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+            if (inputStart) inputStart.value = formatDate(firstDay);
+            if (inputEnd) inputEnd.value = formatDate(lastDay);
+        } else if (presetName === 'lastMonth') {
+            const firstDayPrev = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+            const lastDayPrev = new Date(today.getFullYear(), today.getMonth(), 0);
+            if (inputStart) inputStart.value = formatDate(firstDayPrev);
+            if (inputEnd) inputEnd.value = formatDate(lastDayPrev);
+        } else if (presetName === 'semester') {
+            const curMonth = today.getMonth() + 1;
+            const curYear = today.getFullYear();
+            if (curMonth <= 6) {
+                if (inputStart) inputStart.value = `${curYear}-01-01`;
+                if (inputEnd) inputEnd.value = `${curYear}-06-30`;
+            } else {
+                if (inputStart) inputStart.value = `${curYear}-07-01`;
+                if (inputEnd) inputEnd.value = `${curYear}-12-31`;
+            }
+        } else if (presetName === 'year') {
+            const curYear = today.getFullYear();
+            if (inputStart) inputStart.value = `${curYear}-01-01`;
+            if (inputEnd) inputEnd.value = `${curYear}-12-31`;
+        }
+
+        if (presetInput) presetInput.value = presetName;
+        if (form) form.submit();
+    }
+
+    const ALL_STUDENTS_MAP = JSON.parse('{{ students_json|escapejs }}' || '[]');
+    const RANKING_FALTAS = JSON.parse('{{ ranking_faltas_json|escapejs }}' || '[]');
+    const RANKING_ATRASOS = JSON.parse('{{ ranking_atrasos_json|escapejs }}' || '[]');
+    const RANKING_ATESTADOS = JSON.parse('{{ ranking_atestados_json|escapejs }}' || '[]');
+    const FREQUENCIA_ANOS_MAP = JSON.parse('{{ frequencia_anos_json|escapejs }}' || '{}');
+
+    let chartFrequenciaMesAMesInstance = null;
+
+    function changeFrequencyChartYear(year) {
+        document.querySelectorAll('.dash-year-btn').forEach(btn => btn.classList.remove('active'));
+        const activeBtn = document.getElementById('btn-year-' + year);
+        if (activeBtn) activeBtn.classList.add('active');
+
+        const yearData = FREQUENCIA_ANOS_MAP[year];
+        if (!yearData || !chartFrequenciaMesAMesInstance) return;
+
+        chartFrequenciaMesAMesInstance.data.labels = yearData.labels;
+        chartFrequenciaMesAMesInstance.data.datasets[0].data = yearData.presentes;
+        chartFrequenciaMesAMesInstance.data.datasets[1].data = yearData.ausentes;
+        chartFrequenciaMesAMesInstance.update();
+    }
+
+    let currentRankingType = 'falta';
+    let currentRankingList = [];
+
+    function openRankingModal(type) {
+        currentRankingType = type;
+        const modal = document.getElementById('modal-ranking-geral');
+        const title = document.getElementById('ranking-modal-title');
+        const icon = document.getElementById('ranking-modal-icon');
+        const count = document.getElementById('ranking-modal-count');
+        const searchInput = document.getElementById('ranking-search-input');
+
+        if (searchInput) searchInput.value = '';
+
+        if (type === 'falta') {
+            title.textContent = 'Ranking Geral de Faltas por Aluno';
+            icon.textContent = '📅';
+            currentRankingList = RANKING_FALTAS;
+        } else if (type === 'atraso') {
+            title.textContent = 'Ranking Geral de Atrasos por Aluno';
+            icon.textContent = '⏰';
+            currentRankingList = RANKING_ATRASOS;
+        } else {
+            title.textContent = 'Ranking Geral de Atestados Médicos por Aluno';
+            icon.textContent = '🏥';
+            currentRankingList = RANKING_ATESTADOS;
+        }
+
+        if (count) count.textContent = currentRankingList.length;
+        renderRankingTable(currentRankingList);
+
+        modal.style.display = 'flex';
+        modal.classList.add('active');
+        document.body.style.overflow = 'hidden';
+    }
+
+    function closeRankingModal() {
+        const modal = document.getElementById('modal-ranking-geral');
+        if (modal) {
+            modal.style.display = 'none';
+            modal.classList.remove('active');
+        }
+        document.body.style.overflow = 'auto';
+    }
+
+    function filterRankingTable() {
+        const query = (document.getElementById('ranking-search-input').value || '').toLowerCase().trim();
+        const filtered = currentRankingList.filter(s =>
+            (s.name || '').toLowerCase().includes(query) ||
+            (s.classroom || '').toLowerCase().includes(query)
+        );
+        renderRankingTable(filtered);
+    }
+
+    function renderRankingTable(list) {
+        const container = document.getElementById('ranking-table-container');
+        if (!container) return;
+
+        if (list.length === 0) {
+            container.innerHTML = `<div style="text-align: center; padding: 36px 0; color: var(--text-secondary); font-size: 13.5px;">Nenhum aluno encontrado para os critérios informados.</div>`;
+            return;
+        }
+
+        const isAtestado = currentRankingType === 'atestado';
+        const colorVal = currentRankingType === 'falta' ? 'var(--brand-primary)' : (currentRankingType === 'atraso' ? '#f59e0b' : '#7c3aed');
+
+        let html = `
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; color: var(--text-secondary); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid var(--border-color); margin-bottom: 8px;">
+                <span style="flex: 2;">Aluno</span>
+                <span style="flex: 1; text-align: center;">Sala</span>
+                ${!isAtestado ? `
+                    <span style="width: 85px; text-align: center;">Justif.</span>
+                    <span style="width: 85px; text-align: center;">Não Justif.</span>
+                ` : ''}
+                <span style="width: 80px; text-align: right;">Total</span>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+        `;
+
+        list.forEach((student, idx) => {
+            html += `
+                <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px; gap: 10px;">
+                    <div style="flex: 2; display: flex; align-items: center; gap: 8px; overflow: hidden;">
+                        <span style="font-weight: 700; font-size: 12.5px; color: var(--text-secondary); min-width: 22px;">${idx + 1}.</span>
+                        <span style="font-weight: 700; font-size: 13.5px; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                            ${student.name}
+                        </span>
+                        ${student.has_acompanhamento ? `<span title="${student.acompanhamento_obs || 'Acompanhamento'}">🩺</span>` : ''}
+                    </div>
+                    <div style="flex: 1; text-align: center; font-size: 12px; color: var(--text-secondary); font-weight: 600;">
+                        Sala ${student.classroom}
+                    </div>
+                    ${!isAtestado ? `
+                        <div style="width: 85px; text-align: center; font-size: 12.5px; color: #047857; font-weight: 700;">
+                            ${student.justified}
+                        </div>
+                        <div style="width: 85px; text-align: center; font-size: 12.5px; color: #b91c1c; font-weight: 700;">
+                            ${student.unjustified}
+                        </div>
+                    ` : ''}
+                    <div style="width: 80px; text-align: right; font-weight: 800; font-size: 14.5px; color: ${colorVal};">
+                        ${student.total}
+                    </div>
+                </div>
+            `;
+        });
+
+        html += `</div>`;
+        container.innerHTML = html;
+    }
+
+    function openClassModal(className) {
+        const modal = document.getElementById('modal-class-students');
+        const title = document.getElementById('class-modal-title');
+        const subtitle = document.getElementById('class-modal-subtitle');
+        const list = document.getElementById('class-modal-list');
+        const icon = document.getElementById('class-modal-icon');
+
+        let filtered = ALL_STUDENTS_MAP;
+        const isAll = !className || className.toLowerCase().trim() === 'all' || className.toLowerCase().trim() === 'todos';
+
+        const teamBox = document.getElementById('class-modal-team');
+        const profSpan = document.getElementById('class-modal-professores');
+        const auxSpan = document.getElementById('class-modal-auxiliares');
+        const turmasEquipeMap = JSON.parse('{{ turmas_equipe_json|escapejs }}' || '{}');
+
+        if (!isAll) {
+            filtered = ALL_STUDENTS_MAP.filter(s => {
+                const sTurma = (s.turma_nome || s.classroom || '').toLowerCase().trim();
+                return sTurma === className.toLowerCase().trim();
+            });
+            title.textContent = `Alunos da Sala ${className}`;
+            subtitle.textContent = `Total: ${filtered.length} crianças matriculadas ativas`;
+            icon.textContent = '🏫';
+
+            if (teamBox) {
+                teamBox.style.display = 'flex';
+                const equipe = turmasEquipeMap[className.toLowerCase().trim()];
+                if (equipe) {
+                    profSpan.textContent = equipe.professores || 'Nenhum professor vinculado';
+                    auxSpan.textContent = equipe.auxiliares || 'Nenhum auxiliar vinculado';
+                } else {
+                    profSpan.textContent = 'Não informado';
+                    auxSpan.textContent = 'Não informado';
+                }
+            }
+        } else {
+            title.textContent = 'Todos os Alunos Matriculados';
+            subtitle.textContent = `Total Geral: ${filtered.length} crianças ativas`;
+            icon.textContent = '👶';
+
+            if (teamBox) {
+                teamBox.style.display = 'none';
+            }
+        }
+
+        if (filtered.length === 0) {
+            list.innerHTML = `<div style="text-align:center; padding: 32px 16px; color: var(--text-secondary); font-size: 13.5px;">Nenhum aluno ativo encontrado para esta sala.</div>`;
+        } else {
+            list.innerHTML = filtered.map(s => `
+                <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px;">
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <span style="font-size: 20px;">👶</span>
+                        <div>
+                            <div style="font-weight: 700; font-size: 13.5px; color: var(--text-primary);">${s.nome || s.name}</div>
+                            <div style="font-size: 12px; color: var(--text-secondary);">Sala ${s.turma_nome || s.classroom || '-'} &middot; Turno: ${s.turno_display || s.turno || s.shift || 'Integral'}</div>
+                            ${s.orgao_sigla || s.orgao_nome ? `
+                                <div style="margin-top: 3px; font-size: 11px; color: #2563eb; font-weight: 600; display: flex; align-items: center; gap: 4px;">
+                                    <span>🏛️ Convênio:</span> <strong>${s.orgao_sigla || s.orgao_nome}</strong>
+                                    ${s.orgao_responsavel_sigla ? `<span style="color: var(--text-secondary);">&bull; Pais: <strong>${s.orgao_responsavel_sigla}</strong></span>` : ''}
+                                </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                    <span style="background: #ecfdf5; color: #047857; font-size: 11px; padding: 3px 9px; border-radius: 12px; font-weight: 700;">
+                        Ativo
+                    </span>
+                </div>
+            `).join('');
+        }
+
+        modal.style.display = 'flex';
+        modal.classList.add('active');
+        document.body.style.overflow = 'hidden';
+    }
+
+    function closeClassModal() {
+        const modal = document.getElementById('modal-class-students');
+        if (modal) {
+            modal.style.display = 'none';
+            modal.classList.remove('active');
+        }
+        document.body.style.overflow = 'auto';
+    }
+
+    function openDeactivationModal() {
+        const modal = document.getElementById('modal-deactivations');
+        if (modal) {
+            modal.style.display = 'flex';
+            modal.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        }
+    }
+    function closeDeactivationModal() {
+        const modal = document.getElementById('modal-deactivations');
+        if (modal) {
+            modal.style.display = 'none';
+            modal.classList.remove('active');
+            document.body.style.overflow = 'auto';
+        }
+    }
+
+    function openEnrollmentModal() {
+        const modal = document.getElementById('modal-enrollments');
+        if (modal) {
+            modal.style.display = 'flex';
+            modal.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        }
+    }
+    function closeEnrollmentModal() {
+        const modal = document.getElementById('modal-enrollments');
+        if (modal) {
+            modal.style.display = 'none';
+            modal.classList.remove('active');
+            document.body.style.overflow = 'auto';
+        }
+    }
+
+    function openAlunosPeriodoModal() {
+        const modal = document.getElementById('modal-alunos-periodo');
+        if (modal) {
+            modal.style.display = 'flex';
+            modal.classList.add('active');
+            document.body.style.overflow = 'hidden';
+            const inp = document.getElementById('search-alunos-periodo');
+            if (inp) { inp.value = ''; filterAlunosPeriodo(''); setTimeout(() => inp.focus(), 100); }
+        }
+    }
+    function closeAlunosPeriodoModal() {
+        const modal = document.getElementById('modal-alunos-periodo');
+        if (modal) {
+            modal.style.display = 'none';
+            modal.classList.remove('active');
+            document.body.style.overflow = 'auto';
+        }
+    }
+    function filterAlunosPeriodo(query) {
+        const term = (query || '').toLowerCase().trim();
+        document.querySelectorAll('.aluno-periodo-item').forEach(el => {
+            const txt = el.getAttribute('data-search') || '';
+            el.style.display = (!term || txt.includes(term)) ? 'flex' : 'none';
+        });
+    }
+
+    function openTopOrgaoModal() {
+        const modal = document.getElementById('modal-top-orgao-alunos');
+        if (modal) {
+            modal.style.display = 'flex';
+            modal.classList.add('active');
+            document.body.style.overflow = 'hidden';
+            const searchInput = document.getElementById('search-top-orgao-alunos');
+            if (searchInput) {
+                searchInput.value = '';
+                filterTopOrgaoAlunos('');
+                setTimeout(() => searchInput.focus(), 100);
+            }
+        }
+    }
+    function closeTopOrgaoModal() {
+        const modal = document.getElementById('modal-top-orgao-alunos');
+        if (modal) {
+            modal.style.display = 'none';
+            modal.classList.remove('active');
+            document.body.style.overflow = 'auto';
+        }
+    }
+    function filterTopOrgaoAlunos(query) {
+        const term = (query || '').toLowerCase().trim();
+        const items = document.querySelectorAll('.top-orgao-aluno-item');
+        items.forEach(item => {
+            const name = item.getAttribute('data-name') || '';
+            const turma = item.getAttribute('data-turma') || '';
+            if (!term || name.includes(term) || turma.includes(term)) {
+                item.style.display = 'flex';
+            } else {
+                item.style.display = 'none';
+            }
+        });
+    }
+
+    window.addEventListener('click', function(e) {
+        ['modal-class-students', 'modal-deactivations', 'modal-enrollments', 'modal-ranking-geral', 'modal-top-orgao-alunos', 'modal-alunos-periodo'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el && e.target === el) {
+                el.style.display = 'none';
+                el.classList.remove('active');
+                document.body.style.overflow = 'auto';
+            }
+        });
+    });
+
+    // ── INICIALIZAÇÃO DE TODOS OS GRÁFICOS CHART.JS ─────────────────────────
+    document.addEventListener("DOMContentLoaded", function() {
+        const raw = JSON.parse('{{ charts_json|escapejs }}' || '{}');
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const fontColor = isDark ? '#94a3b8' : '#64748b';
+        const gridColor = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.05)';
+
+        // 1. Taxa de Assiduidade por Sala (Bar)
+        if (raw.chart1 && document.getElementById('chart-1')) {
+            new Chart(document.getElementById('chart-1'), {
+                type: 'bar',
+                data: {
+                    labels: raw.chart1.labels,
+                    datasets: [{
+                        label: 'Assiduidade (%)',
+                        data: raw.chart1.data,
+                        backgroundColor: ['rgba(16,185,129,0.85)', 'rgba(52,211,153,0.85)', 'rgba(5,150,105,0.85)', 'rgba(110,231,183,0.85)', 'rgba(16,185,129,0.7)'],
+                        borderRadius: 6,
+                        borderWidth: 0,
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { grid: { color: gridColor }, ticks: { color: fontColor }, min: 0, max: 100 },
+                        x: { grid: { display: false }, ticks: { color: fontColor, font: { weight: 600 } } }
+                    }
+                }
+            });
+        }
+
+        // 2. Evolução Diária da Frequência (Line Area)
+        if (raw.chart2 && document.getElementById('chart-2')) {
+            new Chart(document.getElementById('chart-2'), {
+                type: 'line',
+                data: {
+                    labels: raw.chart2.labels,
+                    datasets: [
+                        { label: 'Alunos Presentes', data: raw.chart2.presentes, borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.08)', borderWidth: 2.5, tension: 0.35, fill: true, pointRadius: 3.5 },
+                        { label: 'Ausências/Faltas', data: raw.chart2.faltas, borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,0.08)', borderWidth: 2.5, tension: 0.35, fill: true, pointRadius: 3.5 }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { labels: { color: fontColor, font: { weight: 600, size: 11 } } } },
+                    scales: {
+                        y: { grid: { color: gridColor }, ticks: { color: fontColor, stepSize: 1 } },
+                        x: { grid: { display: false }, ticks: { color: fontColor } }
+                    }
+                }
+            });
+        }
+
+        // 3. Faltas por Aluno no Período — Justificadas vs Não Justificadas (Stacked Bar)
+        if (raw.chart7 && document.getElementById('chart-7')) {
+            new Chart(document.getElementById('chart-7'), {
+                type: 'bar',
+                data: {
+                    labels: raw.chart7.labels,
+                    datasets: [
+                        { label: 'Não Justificadas', data: raw.chart7.unjust, backgroundColor: 'rgba(239, 68, 68, 0.85)', borderRadius: { topLeft: 4, topRight: 4, bottomLeft: 0, bottomRight: 0 } },
+                        { label: 'Justificadas', data: raw.chart7.just, backgroundColor: 'rgba(59, 130, 246, 0.85)', borderRadius: { topLeft: 0, topRight: 0, bottomLeft: 4, bottomRight: 4 } }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { labels: { color: fontColor, font: { weight: 600, size: 11 } } } },
+                    scales: {
+                        x: { stacked: true, grid: { display: false }, ticks: { color: fontColor, maxRotation: 45, minRotation: 25, font: { size: 11 } } },
+                        y: { stacked: true, grid: { color: gridColor }, ticks: { color: fontColor, stepSize: 1 } }
+                    }
+                }
+            });
+        }
+
+        // 4. Atrasos por Aluno no Período — Justificados vs Não Justificados (Stacked Bar)
+        if (raw.chart8 && document.getElementById('chart-8')) {
+            new Chart(document.getElementById('chart-8'), {
+                type: 'bar',
+                data: {
+                    labels: raw.chart8.labels,
+                    datasets: [
+                        { label: 'Não Justificados', data: raw.chart8.unjust, backgroundColor: 'rgba(245, 158, 11, 0.85)', borderRadius: 4 },
+                        { label: 'Justificados', data: raw.chart8.just, backgroundColor: 'rgba(16, 185, 129, 0.85)', borderRadius: 4 }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { labels: { color: fontColor, font: { weight: 600, size: 11 } } } },
+                    scales: {
+                        x: { stacked: true, grid: { display: false }, ticks: { color: fontColor, maxRotation: 45, minRotation: 25, font: { size: 11 } } },
+                        y: { stacked: true, grid: { color: gridColor }, ticks: { color: fontColor, stepSize: 1 } }
+                    }
+                }
+            });
+        }
+
+        // 5. Atestados Médicos por Aluno no Período (Bar)
+        if (raw.chart9 && document.getElementById('chart-9')) {
+            new Chart(document.getElementById('chart-9'), {
+                type: 'bar',
+                data: {
+                    labels: raw.chart9.labels,
+                    datasets: [{ label: 'Atestados Médicos', data: raw.chart9.data, backgroundColor: 'rgba(139, 92, 246, 0.85)', borderRadius: 6 }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { grid: { color: gridColor }, ticks: { color: fontColor, stepSize: 1 } },
+                        x: { grid: { display: false }, ticks: { color: fontColor, maxRotation: 45, minRotation: 25, font: { size: 11 } } }
+                    }
+                }
+            });
+        }
+
+        // 6. Volume de Atrasos Mensal (Line)
+        if (raw.chart3 && document.getElementById('chart-3')) {
+            new Chart(document.getElementById('chart-3'), {
+                type: 'line',
+                data: {
+                    labels: raw.chart3.labels,
+                    datasets: [{ label: 'Atrasos', data: raw.chart3.data, borderColor: '#f59e0b', backgroundColor: 'rgba(245,158,11,0.12)', tension: 0.35, fill: true, borderWidth: 2.5, pointRadius: 4 }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { grid: { color: gridColor }, ticks: { color: fontColor, stepSize: 1 }, min: 0 },
+                        x: { grid: { display: false }, ticks: { color: fontColor } }
+                    }
+                }
+            });
+        }
+
+        // 7. Distribuição de Ocorrências (Donut)
+        if (raw.chart4 && document.getElementById('chart-4')) {
+            new Chart(document.getElementById('chart-4'), {
+                type: 'doughnut',
+                data: {
+                    labels: raw.chart4.labels,
+                    datasets: [{ data: raw.chart4.data, backgroundColor: ['#ef4444', '#ec4899', '#f59e0b', '#3b82f6', '#10b981', '#94a3b8'], borderWidth: 0 }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'right', labels: { boxWidth: 12, font: { size: 11, weight: 600 }, color: fontColor } }
+                    },
+                    cutout: '65%'
+                }
+            });
+        }
+
+        // 8. Crianças com Mais Ocorrências no Caderno (Horizontal Bar)
+        if (raw.chart5 && document.getElementById('chart-5')) {
+            new Chart(document.getElementById('chart-5'), {
+                type: 'bar',
+                data: {
+                    labels: raw.chart5.labels,
+                    datasets: [{ label: 'Total de Ocorrências', data: raw.chart5.data, backgroundColor: 'rgba(236, 72, 153, 0.85)', borderRadius: 6 }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { grid: { color: gridColor }, ticks: { color: fontColor, stepSize: 1 } },
+                        y: { grid: { display: false }, ticks: { color: fontColor, font: { weight: 600, size: 11 } } }
+                    }
+                }
+            });
+        }
+
+        // 9. Alunos Matriculados por Mês (Últimos 6 Meses)
+        if (raw.matriculados_6m && document.getElementById('chart-matriculados-mes')) {
+            new Chart(document.getElementById('chart-matriculados-mes'), {
+                type: 'bar',
+                data: {
+                    labels: raw.matriculados_6m.labels,
+                    datasets: [{
+                        label: 'Alunos Matriculados',
+                        data: raw.matriculados_6m.data,
+                        backgroundColor: 'rgba(99, 102, 241, 0.85)',
+                        borderColor: '#6366f1',
+                        borderWidth: 1,
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function(ctx) {
+                                    return ' ' + ctx.parsed.y + ' alunos matriculados ativos';
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: { min: 0, grid: { color: gridColor }, ticks: { color: fontColor, stepSize: 10 } },
+                        x: { grid: { display: false }, ticks: { color: fontColor, font: { weight: 600 } } }
+                    }
+                }
+            });
+        }
+
+        // Renderizador Interativo do Calendário de Frequência Diária
+        const CAL_DATA = JSON.parse('{{ cal_by_day_json|escapejs }}' || '{}');
+        const CAL_MONTH_NAMES = [
+            'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+            'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+        ];
+
+        const dateStartStr = '{{ date_start }}';
+        let currentCalYear = dateStartStr ? parseInt(dateStartStr.substring(0, 4), 10) : 2026;
+        let currentCalMonth = dateStartStr ? parseInt(dateStartStr.substring(5, 7), 10) - 1 : 9;
+        if (isNaN(currentCalMonth) || currentCalMonth < 0 || currentCalMonth > 11) {
+            currentCalMonth = new Date().getMonth();
+        }
+
+        function renderCalendarGrid() {
+            const calGrid = document.getElementById('calendar-days-grid');
+            const labelEl = document.getElementById('cal-current-month-label');
+            if (!calGrid) return;
+
+            if (labelEl) {
+                labelEl.textContent = `${CAL_MONTH_NAMES[currentCalMonth]} / ${currentCalYear}`;
+            }
+
+            const firstDayOfWeek = new Date(currentCalYear, currentCalMonth, 1).getDay();
+            const totalDays = new Date(currentCalYear, currentCalMonth + 1, 0).getDate();
+            const prevMonthDays = new Date(currentCalYear, currentCalMonth, 0).getDate();
+
+            let html = '';
+            for (let i = firstDayOfWeek - 1; i >= 0; i--) {
+                const pDay = prevMonthDays - i;
+                html += `<div style="background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 8px; min-height: 52px; padding: 4px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; opacity: 0.35;">
+                    <span style="font-size: 11px; font-weight: 700; color: var(--text-secondary);">${pDay}</span>
+                </div>`;
+            }
+            for (let d = 1; d <= totalDays; d++) {
+                const dateKey = `${currentCalYear}-${String(currentCalMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                const dayOfWeek = new Date(currentCalYear, currentCalMonth, d).getDay();
+                const isWeekend = (dayOfWeek === 0 || dayOfWeek === 6);
+                const info = CAL_DATA[dateKey];
+
+                let pctBadge = '';
+                let bgCell = 'var(--bg-card)';
+                let borderCell = 'var(--border-color)';
+                let titleAttr = `${String(d).padStart(2, '0')}/${String(currentCalMonth + 1).padStart(2, '0')}/${currentCalYear}`;
+
+                if (isWeekend) {
+                    bgCell = 'rgba(148, 163, 184, 0.08)';
+                    pctBadge = `<span style="font-size: 8.5px; color: var(--text-secondary); font-weight: 600;">Fim Sem.</span>`;
+                    titleAttr += ' - Fim de Semana';
+                } else if (info) {
+                    const pct = info.taxa;
+                    let colorClass = '#047857';
+                    let bgBadge = '#ecfdf5';
+                    let borderBadge = '#a7f3d0';
+                    if (pct < 75) {
+                        colorClass = '#b91c1c';
+                        bgBadge = '#fef2f2';
+                        borderBadge = '#fecaca';
+                    } else if (pct < 90) {
+                        colorClass = '#b45309';
+                        bgBadge = '#fffbeb';
+                        borderBadge = '#fde68a';
+                    }
+                    pctBadge = `<span style="font-size: 10px; font-weight: 800; color: ${colorClass}; background: ${bgBadge}; border: 1px solid ${borderBadge}; padding: 1px 4px; border-radius: 4px; width: 100%; text-align: center;">${pct}%</span>`;
+                    titleAttr += `: ${pct}% de frequência (${info.presentes}/${info.total} alunos)`;
+                } else {
+                    pctBadge = `<span style="font-size: 9px; color: var(--text-secondary); font-weight: 600;">-</span>`;
+                    titleAttr += ' - Sem registro de chamada';
+                }
+
+                html += `<div style="background: ${bgCell}; border: 1px solid ${borderCell}; border-radius: 8px; min-height: 52px; padding: 4px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; cursor: pointer; transition: all 0.15s ease;" title="${titleAttr}">
+                    <span style="font-size: 11px; font-weight: 700; color: var(--text-primary);">${d}</span>
+                    ${pctBadge}
+                </div>`;
+            }
+            const totalCells = firstDayOfWeek + totalDays;
+            const remainingCells = (totalCells % 7 === 0) ? 0 : 7 - (totalCells % 7);
+            for (let n = 1; n <= remainingCells; n++) {
+                html += `<div style="background: var(--bg-input); border: 1px solid var(--border-color); border-radius: 8px; min-height: 52px; padding: 4px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; opacity: 0.35;">
+                    <span style="font-size: 11px; font-weight: 700; color: var(--text-secondary);">${n}</span>
+                </div>`;
+            }
+            calGrid.innerHTML = html;
+        }
+
+        window.navigateCalendar = function(delta) {
+            currentCalMonth += delta;
+            if (currentCalMonth < 0) {
+                currentCalMonth = 11;
+                currentCalYear--;
+            } else if (currentCalMonth > 11) {
+                currentCalMonth = 0;
+                currentCalYear++;
+            }
+            renderCalendarGrid();
+        };
+
+        window.resetCalendarToToday = function() {
+            const now = new Date();
+            currentCalYear = now.getFullYear();
+            currentCalMonth = now.getMonth();
+            renderCalendarGrid();
+        };
+
+        renderCalendarGrid();
+
+        // 10. Consolidado Mês a Mês: Frequência vs Matriculados (Stacked Bar)
+        if (document.getElementById('chart-frequencia-mes-a-mes')) {
+            const initialYearData = FREQUENCIA_ANOS_MAP['{{ current_year }}'] || FREQUENCIA_ANOS_MAP['all'] || { labels: [], presentes: [], ausentes: [] };
+            chartFrequenciaMesAMesInstance = new Chart(document.getElementById('chart-frequencia-mes-a-mes'), {
+                type: 'bar',
+                data: {
+                    labels: initialYearData.labels,
+                    datasets: [
+                        { label: 'Presentes (Frequência Média)', data: initialYearData.presentes, backgroundColor: 'rgba(16, 185, 129, 0.85)', borderRadius: { topLeft: 0, topRight: 0, bottomLeft: 6, bottomRight: 6 }, stack: 'monthStack' },
+                        { label: 'Ausentes (Faltas/Diferença)', data: initialYearData.ausentes, backgroundColor: 'rgba(239, 68, 68, 0.85)', borderRadius: { topLeft: 6, topRight: 6, bottomLeft: 0, bottomRight: 0 }, stack: 'monthStack' }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'top', labels: { color: fontColor, font: { weight: 600, size: 12 } } },
+                        tooltip: {
+                            callbacks: {
+                                footer: function(items) {
+                                    let total = 0;
+                                    items.forEach(i => total += (i.parsed.y || 0));
+                                    return 'Total Matriculados: ' + (Math.round(total * 10) / 10);
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { stacked: true, grid: { display: false }, ticks: { color: fontColor, font: { weight: 600 } } },
+                        y: { stacked: true, grid: { color: gridColor }, ticks: { color: fontColor } }
+                    }
+                }
+            });
+        }
+
+        // 11. Registros do Espaço Materno por Dia (Line Diário: Amamentação & Sala de Extração)
+        if (raw.amam_diaria && document.getElementById('chart-amamentacao-diaria')) {
+            new Chart(document.getElementById('chart-amamentacao-diaria'), {
+                type: 'line',
+                data: {
+                    labels: raw.amam_diaria.labels,
+                    datasets: [
+                        {
+                            label: 'Sala de Amamentação',
+                            data: raw.amam_diaria.data,
+                            borderColor: '#ec4899',
+                            backgroundColor: 'rgba(236, 72, 153, 0.08)',
+                            tension: 0.35,
+                            borderWidth: 3,
+                            pointRadius: 4,
+                            fill: true
+                        },
+                        {
+                            label: 'Sala de Extração',
+                            data: raw.amam_diaria.extracao_data || [],
+                            borderColor: '#9333ea',
+                            backgroundColor: 'rgba(147, 51, 234, 0.08)',
+                            tension: 0.35,
+                            borderWidth: 3,
+                            pointRadius: 4,
+                            fill: true
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    scales: {
+                        y: { grid: { color: gridColor }, ticks: { color: fontColor, stepSize: 1 }, min: 0 },
+                        x: { grid: { display: false }, ticks: { color: fontColor } }
+                    }
+                }
+            });
+        }
+
+        // 12. Principais Motivos de Atendimento (Módulo III: Enfermagem)
+        if (raw.enfermaria_motivos && document.getElementById('chart-enfermaria-motivos')) {
+            const enfLabels = raw.enfermaria_motivos.labels || [];
+            const enfData = raw.enfermaria_motivos.data || [];
+            new Chart(document.getElementById('chart-enfermaria-motivos'), {
+                type: 'bar',
+                data: {
+                    labels: enfLabels.length ? enfLabels : ['Sem registros no período'],
+                    datasets: [{
+                        label: 'Atendimentos',
+                        data: enfData.length ? enfData : [0],
+                        backgroundColor: 'rgba(16, 185, 129, 0.85)',
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: fontColor, stepSize: 1 } },
+                        y: { grid: { display: false }, ticks: { color: fontColor, font: { weight: 600 } } }
+                    }
+                }
+            });
+        }
+
+        // Animação dinâmica das barras de progresso dos contratos no Painel
+        document.querySelectorAll('.dash-ct-seg[data-width]').forEach(seg => {
+            const targetW = parseFloat(seg.getAttribute('data-width') || '0');
+            requestAnimationFrame(() => {
+                setTimeout(() => {
+                    seg.style.width = `${Math.max(0, Math.min(100, targetW))}%`;
+                }, 90);
+            });
+        });
+        document.querySelectorAll('.dash-pct-counter[data-target]').forEach(el => {
+            const target = parseFloat(el.getAttribute('data-target') || '0');
+            const duration = 850;
+            const start = performance.now();
+            function tick(now) {
+                const p = Math.min(1, (now - start) / duration);
+                const eased = 1 - Math.pow(1 - p, 3);
+                el.textContent = (target * eased).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+                if (p < 1) requestAnimationFrame(tick);
+            }
+            requestAnimationFrame(tick);
+        });
+    });
+</script>

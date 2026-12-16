@@ -251,6 +251,7 @@
                         <th style="padding: 14px 18px; font-weight: 700;">Período Ausência</th>
                         <th style="padding: 14px 18px; font-weight: 700; text-align: center;">Justificado?</th>
                         <th style="padding: 14px 18px; font-weight: 700; text-align: center;">Avisado pelos pais?</th>
+                        <th style="padding: 14px 18px; font-weight: 700; text-align: center;">Saúde?</th>
                         <th style="padding: 14px 18px; font-weight: 700; text-align: center;">Doc</th>
                         {% if user.is_master_admin or user.is_superuser %}
                         <th style="padding: 14px 18px; font-weight: 700; text-align: left;">Auditoria (Criação / Modificação)</th>
@@ -263,6 +264,7 @@
                         <th style="padding: 14px 18px; font-weight: 700;">Sala / Turma</th>
                         <th style="padding: 14px 18px; font-weight: 700;">Período Afastamento</th>
                         <th style="padding: 14px 18px; font-weight: 700;">CID</th>
+                        <th style="padding: 14px 18px; font-weight: 700; text-align: center;">Saúde?</th>
                         <th style="padding: 14px 18px; font-weight: 700; text-align: center;">Atestado</th>
                         {% if user.is_master_admin or user.is_superuser %}
                         <th style="padding: 14px 18px; font-weight: 700; text-align: left;">Auditoria (Criação / Modificação)</th>
@@ -363,6 +365,16 @@
                                 style="background: #f8fafc; color: #64748b; border: 1px solid #e2e8f0; padding: 3px 8px; border-radius: 6px; font-weight: 600; font-size: 11.5px;">Não</span>
                             {% endif %}
                         </td>
+                        <!-- Caso de Saúde? -->
+                        <td style="padding: 14px 18px; text-align: center;">
+                            {% if item.motivo_saude %}
+                            <span title="Contabilizado no Relatório de Doenças / Saúde"
+                                style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 3px 8px; border-radius: 6px; font-weight: 700; font-size: 11.5px;">🩺 Saúde</span>
+                            {% else %}
+                            <span title="Não contabilizado no Relatório de Doenças / Saúde"
+                                style="background: #f8fafc; color: #64748b; border: 1px solid #e2e8f0; padding: 3px 8px; border-radius: 6px; font-weight: 600; font-size: 11.5px;">Não</span>
+                            {% endif %}
+                        </td>
 
                         {% elif active_tab_nav == 'atestados' %}
                         <!-- Nome do Aluno -->
@@ -389,6 +401,16 @@
                                 style="background: #f1f5f9; color: #334155; padding: 3px 8px; border-radius: 6px; font-family: monospace; font-weight: 700; font-size: 12px;">{{ item.cid }}</span>
                             {% else %}
                             <span style="color: var(--text-light);">-</span>
+                            {% endif %}
+                        </td>
+                        <!-- Caso de Saúde? -->
+                        <td style="padding: 14px 18px; text-align: center;">
+                            {% if item.motivo_saude %}
+                            <span title="Contabilizado no Relatório de Doenças / Saúde"
+                                style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 3px 8px; border-radius: 6px; font-weight: 700; font-size: 11.5px;">🩺 Saúde</span>
+                            {% else %}
+                            <span title="Não contabilizado no Relatório de Doenças / Saúde"
+                                style="background: #f8fafc; color: #64748b; border: 1px solid #e2e8f0; padding: 3px 8px; border-radius: 6px; font-weight: 600; font-size: 11.5px;">Não</span>
                             {% endif %}
                         </td>
 
@@ -520,7 +542,7 @@
                         <td style="padding: 14px 18px; text-align: right;">
                             <div style="display: flex; align-items: center; justify-content: flex-end; gap: 6px;">
                                 <button type="button"
-                                    onclick="openEditModal({{ item.id }}, '{{ item.aluno.id|default:'' }}', '{{ item.turma.id|default:'' }}', '{{ item.data|date:'Y-m-d' }}', '{{ item.data_fim|date:'Y-m-d'|default:'' }}', '{{ item.horario|default:'' }}', '{{ item.horario_retorno|default:'' }}', {{ item.retorna|yesno:'true,false' }}, {{ item.justificado|yesno:'true,false' }}, {{ item.avisado_pais|yesno:'true,false' }}, '{{ item.cid|default:''|escapejs }}', '{{ item.motivo|default:''|escapejs }}', '{{ item.quantidade|default:'1'|escapejs }}', '{{ item.observacao|default:''|escapejs }}', '{% if item.documento %}{{ item.documento.url }}{% elif item.anexo %}{{ item.anexo.url }}{% endif %}', '{% if item.documento %}{{ item.documento.name|escapejs }}{% elif item.anexo %}{{ item.anexo.name|escapejs }}{% endif %}', '{{ item.registrado_por_display|escapejs }}', '{{ item.criado_em|date:'d/m/Y H:i' }}', '{{ item.modificado_por_display|escapejs }}', '{{ item.atualizado_em|date:'d/m/Y H:i' }}')"
+                                    onclick="openEditModal({{ item.id }}, '{{ item.aluno.id|default:'' }}', '{{ item.turma.id|default:'' }}', '{{ item.data|date:'Y-m-d' }}', '{{ item.data_fim|date:'Y-m-d'|default:'' }}', '{{ item.horario|default:'' }}', '{{ item.horario_retorno|default:'' }}', {{ item.retorna|yesno:'true,false' }}, {{ item.justificado|yesno:'true,false' }}, {{ item.avisado_pais|yesno:'true,false' }}, '{{ item.cid|default:''|escapejs }}', '{{ item.motivo|default:''|escapejs }}', '{{ item.quantidade|default:'1'|escapejs }}', '{{ item.observacao|default:''|escapejs }}', '{% if item.documento %}{{ item.documento.url }}{% elif item.anexo %}{{ item.anexo.url }}{% endif %}', '{% if item.documento %}{{ item.documento.name|escapejs }}{% elif item.anexo %}{{ item.anexo.name|escapejs }}{% endif %}', '{{ item.registrado_por_display|escapejs }}', '{{ item.criado_em|date:'d/m/Y H:i' }}', '{{ item.modificado_por_display|escapejs }}', '{{ item.atualizado_em|date:'d/m/Y H:i' }}', {{ item.motivo_saude|yesno:'true,false' }})"
                                     title="Editar Registro"
                                     style="padding: 6px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-body); color: var(--color-primary); cursor: pointer; display: inline-flex;">
                                     <i data-lucide="edit-2" style="width: 14px; height: 14px;"></i>
@@ -960,6 +982,21 @@
                     <div style="margin-top: 8px; color: #db2777; font-size: 11.5px; font-weight: 700;">
                         Retorno às atividades previsto para: <span id="atestado-return-date">-</span>
                     </div>
+                </div>
+
+                <!-- 2B. CHECKBOX DE MOTIVO DE SAÚDE (EXIBIDO PARA FALTAS E ATESTADOS) -->
+                <div id="box-motivo-saude"
+                    style="display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; background-color: #ecfdf5; border: 1.5px solid #6ee7b7; border-radius: 10px;">
+                    <input type="checkbox" name="motivo_saude" id="field-motivo-saude" value="on"
+                        style="width: 18px; height: 18px; margin-top: 2px; accent-color: #059669; cursor: pointer; flex-shrink: 0;">
+                    <label for="field-motivo-saude" style="cursor: pointer; display: flex; flex-direction: column; gap: 2px;">
+                        <span style="font-size: 13px; font-weight: 800; color: #065f46;">
+                            🩺 Este registro refere-se a caso de Saúde?
+                        </span>
+                        <span style="font-size: 11.5px; color: #047857; line-height: 1.35;">
+                            Marque quando a falta ou atestado for por motivo de saúde/doença. Apenas registros marcados como <strong>Saúde</strong> entram no relatório de Doenças e suas exportações.
+                        </span>
+                    </label>
                 </div>
 
                 <!-- 3. CAMPOS DE ATRASOS OU SAÍDAS -->
@@ -1450,6 +1487,14 @@
         // Blocos específicos condicionais
         document.getElementById('block-falta').style.display = (type === 'falta') ? 'flex' : 'none';
         document.getElementById('block-atestado').style.display = (type === 'atestado') ? 'block' : 'none';
+        const boxSaude = document.getElementById('box-motivo-saude');
+        if (boxSaude) {
+            boxSaude.style.display = (type === 'falta' || type === 'atestado') ? 'flex' : 'none';
+        }
+        const saudeCheckbox = document.getElementById('field-motivo-saude');
+        if (saudeCheckbox && !isEditing && (type === 'falta' || type === 'atestado')) {
+            saudeCheckbox.checked = (type === 'atestado');
+        }
         document.getElementById('block-atraso-saida').style.display = (type === 'atraso' || type === 'saida') ? 'flex' : 'none';
         const blockMaterno = document.getElementById('block-amamentacao');
         blockMaterno.style.display = isMaterno ? 'block' : 'none';
@@ -1674,6 +1719,8 @@
         // Reset campos Faltas
         document.getElementById('field-justificado').value = 'nao';
         document.getElementById('field-avisado-pais').value = 'nao';
+        const saudeCreateEl = document.getElementById('field-motivo-saude');
+        if (saudeCreateEl) saudeCreateEl.checked = ((typeSelect ? typeSelect.value : curType) === 'atestado');
         document.getElementById('field-falta-inicio').value = '{{ today }}';
         document.getElementById('field-falta-fim').value = '{{ today }}';
         if (document.getElementById('field-data-fim-hidden')) {
@@ -1752,7 +1799,7 @@
     }
 
     // Abrir Modal de Edição com dados preenchidos
-    function openEditModal(id, alunoId, turmaId, data, dataFim, horario, horarioRetorno, retorna, justificado, avisadoPais, cid, motivo, quantidade, observacao, docUrl, docName, criadoPor, criadoEm, modificadoPor, modificadoEm) {
+    function openEditModal(id, alunoId, turmaId, data, dataFim, horario, horarioRetorno, retorna, justificado, avisadoPais, cid, motivo, quantidade, observacao, docUrl, docName, criadoPor, criadoEm, modificadoPor, modificadoEm, motivoSaude) {
         document.getElementById('form-caderno-action').value = 'update';
         document.getElementById('form-caderno-id').value = id;
         clearModalAttachment();
@@ -1819,6 +1866,8 @@
         // Faltas
         document.getElementById('field-justificado').value = justificado ? 'sim' : 'nao';
         document.getElementById('field-avisado-pais').value = avisadoPais ? 'sim' : 'nao';
+        const saudeEditEl = document.getElementById('field-motivo-saude');
+        if (saudeEditEl) saudeEditEl.checked = Boolean(motivoSaude);
         document.getElementById('field-falta-inicio').value = data || '{{ today }}';
         document.getElementById('field-falta-fim').value = dataFim || data || '{{ today }}';
         if (document.getElementById('field-data-fim-hidden')) {

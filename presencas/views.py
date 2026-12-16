@@ -1965,6 +1965,11 @@ def caderno_seami_view(request, aba='faltas'):
                 justificado = str(request.POST.get('justificado', '')).strip().lower() in ['on', 'sim', 'true', '1']
                 avisado_pais = str(request.POST.get('avisado_pais', '')).strip().lower() in ['on', 'sim', 'true', '1']
 
+            if tipo_form in [TipoOcorrencia.FALTA, TipoOcorrencia.ATESTADO]:
+                motivo_saude = str(request.POST.get('motivo_saude', '')).strip().lower() in ['on', 'sim', 'true', '1']
+            else:
+                motivo_saude = False
+
             cid = request.POST.get('cid', '').strip()
             motivo = request.POST.get('motivo', '').strip()
             quantidade = request.POST.get('quantidade', '').strip()
@@ -2194,6 +2199,7 @@ def caderno_seami_view(request, aba='faltas'):
                     retorna=retorna,
                     justificado=justificado,
                     avisado_pais=avisado_pais,
+                    motivo_saude=motivo_saude,
                     cid=cid,
                     motivo=motivo,
                     quantidade=quantidade,
@@ -2215,6 +2221,7 @@ def caderno_seami_view(request, aba='faltas'):
                 oc.retorna = retorna
                 oc.justificado = justificado
                 oc.avisado_pais = avisado_pais
+                oc.motivo_saude = motivo_saude
                 oc.cid = cid
                 oc.motivo = motivo
                 oc.quantidade = quantidade
@@ -2303,6 +2310,7 @@ def caderno_seami_view(request, aba='faltas'):
                 'retorna': False,
                 'justificado': False,
                 'avisado_pais': False,
+                'motivo_saude': False,
                 'cid': '',
                 'motivo': '',
                 'quantidade': item.quantidade,
@@ -2388,6 +2396,7 @@ def caderno_seami_view(request, aba='faltas'):
                 'retorna': item.retorna,
                 'justificado': item.justificado,
                 'avisado_pais': item.avisado_pais,
+                'motivo_saude': item.motivo_saude,
                 'cid': item.cid,
                 'motivo': item.motivo,
                 'quantidade': item.quantidade,

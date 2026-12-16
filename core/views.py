@@ -44,9 +44,11 @@ def parse_date_str(val, default_date):
     return default_date
 
 
-def build_dashboard_context(request):
+def build_dashboard_context(request, is_public=False):
     """
     Constrói o dicionário de contexto completo do Dashboard Geral do SEAMI.
+    Quando is_public=True (Portal de Consulta Externa), exibe a visão
+    institucional completa e idêntica ao Painel Geral (modo leitura).
     """
     today = timezone.localdate()
     current_year = today.year
@@ -113,7 +115,7 @@ def build_dashboard_context(request):
     # Sincroniza alunos cujo desligamento já ocorreu para ativo=False
     Aluno.objects.filter(ativo=True, data_desligamento__lte=today).update(ativo=False)
 
-    is_professor = request.user.is_authenticated and getattr(request.user, 'is_professor', False)
+    is_professor = (not is_public) and request.user.is_authenticated and getattr(request.user, 'is_professor', False)
     if is_professor:
         turmas_qs = request.user.turmas_como_professor.filter(ativo=True).prefetch_related('professores', 'auxiliares').order_by('nome')
         sem_turma_vinculada = not turmas_qs.exists()
@@ -1079,7 +1081,7 @@ def build_dashboard_context(request):
     # 10. MÓDULO VI: INFORMAÇÕES DE CONTRATOS & EMPENHOS NO PAINEL GERAL
     # =========================================================================
     pode_ver_contratos = bool(
-        request.user.is_authenticated and getattr(request.user, 'pode_acessar_gestao_contratual', False)
+        is_public or (request.user.is_authenticated and getattr(request.user, 'pode_acessar_gestao_contratual', False))
     )
     contratos_dashboard = None
     if pode_ver_contratos:
@@ -1087,6 +1089,7 @@ def build_dashboard_context(request):
         contratos_dashboard = build_contratos_dashboard_summary(today=today)
 
     context = {
+        'is_public': is_public,
         'is_professor': is_professor,
         'sem_turma_vinculada': sem_turma_vinculada,
         'top_orgao_alunos_list': top_orgao_alunos_list,
@@ -1164,7 +1167,7 @@ def build_dashboard_context(request):
             'chart8': {'labels': chart8_labels, 'just': chart8_just, 'unjust': chart8_unjust},
             'chart9': {'labels': chart9_labels, 'data': chart9_data},
             'matriculados_6m': {'labels': matriculados_labels, 'data': matriculados_data},
-            'frequencia_mes_a_mes': year_charts_data.get('2026', {}),
+            'frequencia_mes_a_mes': year_charts_data.get(str(current_year), year_charts_data.get('all', {})),
             'amam_diaria': {'labels': amam_labels, 'data': amam_values, 'extracao_data': extr_values, 'total': amam_total_periodo, 'extracao_total': extr_total_periodo},
             'orgaos_comparison': {
                 'labels': chart_orgaos_labels,
@@ -1360,7 +1363,7 @@ def _classificar_doenca_relatorio(cid='', motivo='', observacao=''):
     }
 
 
-def build_relatorios_context(request):
+def build_relatorios_context(request, is_public=False):
     """
     Constrói o dicionário de contexto completo da Página de Relatórios do Caderno SEAMI.
     """
@@ -2167,10 +2170,11 @@ def build_relatorios_context(request):
     doencas_registros_list = []
     chaves_caderno_doenca = set()
 
-    # 5A. Ocorrências do Caderno SEAMI (Atestados Médicos e Faltas no período)
+    # 5A. Ocorrências do Caderno SEAMI (Atestados Médicos e Faltas marcados como Caso de Saúde)
     if origem_doenca_filter in ['todas', 'caderno']:
         oc_doencas_qs = OcorrenciaCaderno.objects.filter(
             tipo__in=[TipoOcorrencia.ATESTADO, TipoOcorrencia.FALTA],
+            motivo_saude=True,
             data__lte=date_end
         ).filter(
             Q(data_fim__gte=date_start) |
@@ -2235,42 +2239,6 @@ def build_relatorios_context(request):
                 'cid': clf['cid_detectado'] or (oc.cid or ''),
                 'motivo_original': (oc.motivo or oc.observacao or '').strip() or 'Não especificado',
                 'documento_url': oc.documento.url if oc.documento else '',
-            })
-
-        # 5B. Faltas da Chamada Diária com observação clínica que não estão no Caderno
-        for row_f in faltas_tabela_list:
-            al_obj = row_f.get('aluno')
-            al_id = al_obj.id if al_obj else None
-            dt_f = row_f.get('data')
-            if al_id and (al_id, dt_f) in chaves_caderno_doenca:
-                continue
-            mot_f = (row_f.get('motivo') or '').strip()
-            cid_f = (row_f.get('cid') or '').strip()
-            if not mot_f and not cid_f:
-                continue
-            clf = _classificar_doenca_relatorio(cid_f, mot_f, '')
-            if apenas_contagiosas_filter == 'sim' and not clf['contagiosa']:
-                continue
-            turma_nome = row_f.get('turma_nome') or 'Geral'
-            turma_style = row_f.get('turma_style') or {'bg': '#f1f5f9', 'color': '#475569', 'border': '#cbd5e1', 'emoji': '🏫'}
-            doencas_registros_list.append({
-                'data': dt_f,
-                'data_iso': dt_f.isoformat() if dt_f else '',
-                'periodo_fmt': dt_f.strftime('%d/%m/%Y') if dt_f else '-',
-                'dias': 1,
-                'aluno_id': al_id or 0,
-                'aluno_nome': row_f.get('aluno_nome') or 'Não informado',
-                'is_aluno_ativo': row_f.get('is_aluno_ativo', True),
-                'turma_nome': turma_nome,
-                'turma_style': turma_style,
-                'origem': 'Chamada (Justificada)' if row_f.get('is_justificada') else 'Chamada (Falta)',
-                'origem_tipo': 'falta',
-                'doenca': clf['doenca'],
-                'contagiosa': clf['contagiosa'],
-                'categoria_risco': clf['categoria_risco'],
-                'cid': clf['cid_detectado'] or cid_f,
-                'motivo_original': mot_f or 'Não especificado',
-                'documento_url': row_f['comprovante'].url if row_f.get('comprovante') else '',
             })
 
     # 5C. Atendimentos da Enfermaria no período (enriquece vigilância epidemiológica)
@@ -2609,15 +2577,14 @@ def build_relatorios_context(request):
     com_cpf_count = 0
 
     for al in alunos_resp_qs:
-        # Exclui crianças vinculadas ao Ministério da Saúde (Órgão Central / MS)
-        if _is_orgao_ministerio_saude(al.orgao):
-            continue
-
         turma_nome = al.turma.nome if al.turma else 'Geral'
         turma_style = cores_salas.get(turma_nome.lower().strip(), {'bg': '#f1f5f9', 'color': '#475569', 'border': '#cbd5e1', 'emoji': '🏫'})
         status_al_str = 'Ativo' if al.ativo else 'Inativo'
         orgao_crianca_str = (al.orgao.sigla or al.orgao.nome) if al.orgao else 'Sem Órgão'
 
+        # Avalia individualmente o 1º e o 2º responsável de cada aluno:
+        # Mesmo quando o 1º responsável (e o convênio da criança) é do MS, o 2º responsável
+        # que não pertence ao MS precisa constar na lista e nas exportações.
         candidatos_resp = [
             (
                 '1º Responsável',
@@ -2633,23 +2600,29 @@ def build_relatorios_context(request):
             (al.cpf_responsavel_2 or '').strip(),
             (al.telefone_responsavel_2 or '').strip(),
             (al.email_responsavel_2 or '').strip(),
+            al.orgao_responsavel_2_id,
         ]):
+            # Para o 2º responsável, usa exclusivamente o órgão próprio (orgao_responsavel_2)
+            # sem herdar o órgão da criança (que reflete o 1º responsável e pode ser MS).
             candidatos_resp.append((
                 '2º Responsável',
                 (al.nome_responsavel_2 or '').strip(),
                 (al.cpf_responsavel_2 or '').strip(),
                 (al.telefone_responsavel_2 or '').strip(),
                 (al.email_responsavel_2 or '').strip(),
-                al.orgao_responsavel_2 or al.orgao,
+                al.orgao_responsavel_2,
             ))
 
         for vinculo_lbl, nome_r, cpf_r, tel_r, email_r, org_r in candidatos_resp:
-            # Exclui qualquer responsável cujo órgão de lotação seja o Ministério da Saúde
+            # Exclui apenas o responsável cujo próprio órgão de lotação seja o Ministério da Saúde
             if _is_orgao_ministerio_saude(org_r):
                 continue
             if not nome_r and not cpf_r:
                 continue
-            if orgao_filter_rel and orgao_filter_rel.isdigit():
+            if orgao_filter_rel == 'sem_orgao':
+                if org_r is not None:
+                    continue
+            elif orgao_filter_rel and orgao_filter_rel.isdigit():
                 if not org_r or org_r.id != int(orgao_filter_rel):
                     continue
 
@@ -2697,7 +2670,7 @@ def build_relatorios_context(request):
         'student_id_filter': int(student_id_filter) if student_id_filter else '',
         'justified_filter': justified_filter,
         'status_aluno_filter': status_aluno_filter,
-        'orgao_filter_rel': int(orgao_filter_rel) if orgao_filter_rel.isdigit() else '',
+        'orgao_filter_rel': 'sem_orgao' if orgao_filter_rel == 'sem_orgao' else (int(orgao_filter_rel) if orgao_filter_rel.isdigit() else ''),
         'apenas_contagiosas_filter': apenas_contagiosas_filter,
         'origem_doenca_filter': origem_doenca_filter,
         'turmas': turmas_qs,
@@ -3287,6 +3260,7 @@ def central_exportacao_view(request):
                         "horario_retorno": str(o.horario_retorno) if o.horario_retorno else "",
                         "justificado": o.justificado,
                         "avisado_pais": o.avisado_pais,
+                        "motivo_saude": o.motivo_saude,
                         "cid": o.cid,
                         "motivo": o.motivo,
                         "quantidade": o.quantidade,
@@ -3304,7 +3278,7 @@ def central_exportacao_view(request):
                 w = csv.writer(resp, delimiter=";")
                 w.writerow([
                     "ID", "Tipo de Ocorrência", "Aluno ID", "Aluno", "Turma ID", "Turma", "Data Início", "Data Fim",
-                    "Período Formatado", "Horário", "Retorno", "Justificado", "Avisado Pais", "CID", "Motivo", "Quantidade", "Observação", "Registrado por"
+                    "Período Formatado", "Horário", "Retorno", "Justificado", "Avisado Pais", "Caso de Saúde", "CID", "Motivo", "Quantidade", "Observação", "Registrado por"
                 ])
                 for o in qs:
                     w.writerow([
@@ -3321,6 +3295,7 @@ def central_exportacao_view(request):
                         str(o.horario_retorno) if o.horario_retorno else ("Sim" if o.retorna else "Não"),
                         "Sim" if o.justificado else "Não",
                         "Sim" if o.avisado_pais else "Não",
+                        "Sim" if o.motivo_saude else "Não",
                         o.cid,
                         o.motivo,
                         o.quantidade,

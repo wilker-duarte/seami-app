@@ -1111,6 +1111,11 @@ class OcorrenciaCaderno(models.Model):
     retorna = models.BooleanField(default=False, verbose_name='Retorna no mesmo dia?')
     justificado = models.BooleanField(default=False, verbose_name='Justificado?')
     avisado_pais = models.BooleanField(default=False, verbose_name='Avisado previamente pelos pais?')
+    motivo_saude = models.BooleanField(
+        default=False,
+        verbose_name='Motivo de Saúde?',
+        help_text='Indica se a falta ou atestado refere-se a caso de saúde (contabilizado no relatório de doenças/saúde).'
+    )
     cid = models.CharField(max_length=255, blank=True, verbose_name='CID (Classificação Internacional de Doenças)')
     motivo = models.TextField(blank=True, verbose_name='Motivo Declarado')
     responsavel = models.CharField(max_length=255, blank=True, verbose_name='Responsável / Acompanhante')

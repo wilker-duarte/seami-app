@@ -149,8 +149,8 @@ class TemAnexoAmamentacaoFilter(admin.SimpleListFilter):
 
 @admin.register(OcorrenciaCaderno)
 class OcorrenciaCadernoAdmin(ExportActionMixin, admin.ModelAdmin):
-    list_display = ('id', 'tipo', 'aluno', 'turma', 'data', 'data_fim', 'justificado', 'ver_documento', 'exibir_registrado_por', 'criado_em', 'modificado_por', 'atualizado_em')
-    list_filter = (TemAnexoFilter, 'tipo', 'turma', 'justificado', 'data')
+    list_display = ('id', 'tipo', 'aluno', 'turma', 'data', 'data_fim', 'justificado', 'motivo_saude', 'ver_documento', 'exibir_registrado_por', 'criado_em', 'modificado_por', 'atualizado_em')
+    list_filter = (TemAnexoFilter, 'tipo', 'turma', 'justificado', 'motivo_saude', 'data')
     search_fields = ('aluno__nome', 'turma__nome', 'motivo', 'cid', 'observacao', 'attachment_name', 'registrado_por_nome')
     date_hierarchy = 'data'
     readonly_fields = ('preview_documento',)
