@@ -420,9 +420,9 @@
         <div class="metrics-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
             {% if is_public %}
             <div class="metric-card metric-atrasos">
-                <div class="metric-header"><span class="metric-title">Atrasos</span><div class="metric-icon-box"><i data-lucide="clock" style="width: 18px; height: 18px;"></i></div></div>
-                <div class="metric-value">{{ metrics.delays_count }}</div>
-                <div class="metric-footer text-atrasos"><i data-lucide="trending-up" style="width: 14px; height: 14px;"></i><span>{{ metrics.delays_minutes }} min acumulados</span></div>
+                <div class="metric-header"><span class="metric-title">Atrasos/Justificados</span><div class="metric-icon-box"><i data-lucide="clock" style="width: 18px; height: 18px;"></i></div></div>
+                <div class="metric-value">{{ metrics.delays_count }}<span style="opacity: 0.45; font-weight: 500; margin: 0 3px;">/</span><span style="color: #059669;">{{ metrics.delays_justificados }}</span></div>
+                <div class="metric-footer text-atrasos"><i data-lucide="trending-up" style="width: 14px; height: 14px;"></i><span>{{ metrics.delays_justificados }} justificados &middot; {{ metrics.delays_minutes }} min acumulados</span></div>
             </div>
 
             <div class="metric-card metric-faltas">
@@ -450,9 +450,9 @@
             </div>
             {% else %}
             <a class="metric-card metric-atrasos" href="{% url 'caderno_seami' 'atrasos' %}" style="cursor: pointer;">
-                <div class="metric-header"><span class="metric-title">Atrasos</span><div class="metric-icon-box"><i data-lucide="clock" style="width: 18px; height: 18px;"></i></div></div>
-                <div class="metric-value">{{ metrics.delays_count }}</div>
-                <div class="metric-footer text-atrasos"><i data-lucide="trending-up" style="width: 14px; height: 14px;"></i><span>{{ metrics.delays_minutes }} min acumulados</span></div>
+                <div class="metric-header"><span class="metric-title">Atrasos/Justificados</span><div class="metric-icon-box"><i data-lucide="clock" style="width: 18px; height: 18px;"></i></div></div>
+                <div class="metric-value">{{ metrics.delays_count }}<span style="opacity: 0.45; font-weight: 500; margin: 0 3px;">/</span><span style="color: #059669;">{{ metrics.delays_justificados }}</span></div>
+                <div class="metric-footer text-atrasos"><i data-lucide="trending-up" style="width: 14px; height: 14px;"></i><span>{{ metrics.delays_justificados }} justificados &middot; {{ metrics.delays_minutes }} min acumulados</span></div>
             </a>
 
             <a class="metric-card metric-faltas" href="{% url 'caderno_seami' 'faltas' %}" style="cursor: pointer;">

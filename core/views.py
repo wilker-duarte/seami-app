@@ -391,6 +391,8 @@ def build_dashboard_context(request, is_public=False):
     # Atrasos e Minutos Acumulados (> 08:00)
     atrasos_qs = oc_qs.filter(tipo=TipoOcorrencia.ATRASO)
     delays_count = atrasos_qs.count()
+    delays_justificados = atrasos_qs.filter(justificado=True).count()
+    delays_nao_justificados = atrasos_qs.filter(justificado=False).count()
     delays_minutes = 0
     for a in atrasos_qs:
         if a.horario:
@@ -1141,6 +1143,8 @@ def build_dashboard_context(request, is_public=False):
             'atestados_count': atestados_count,
             'atestados_ativos_hoje': atestados_ativos_periodo,
             'delays_count': delays_count,
+            'delays_justificados': delays_justificados,
+            'delays_nao_justificados': delays_nao_justificados,
             'delays_minutes': delays_minutes,
             'saidas_count': saidas_count,
             'saidas_retornos': saidas_retornos,
