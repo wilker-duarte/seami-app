@@ -38,6 +38,54 @@
     {% if subtab == 'contratos' %}
     <div style="display: flex; flex-direction: column; gap: 20px;">
 
+        <!-- Filtro de Ano / Período Personalizado (Define o escopo dos cards e da Execução Financeira) -->
+        <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 12px 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; box-shadow: var(--shadow-sm);">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span style="font-size: 12px; font-weight: 800; color: var(--text-secondary); display: inline-flex; align-items: center; gap: 5px;">
+                    📅 Período de Execução:
+                </span>
+                <div style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+                    {% for ano_opt in anos_disponiveis %}
+                    <a href="?tab=contratos&modo_periodo=ano&ano={{ ano_opt }}{% if q_contrato %}&q_contrato={{ q_contrato|urlencode }}{% endif %}{% if status_contrato and status_contrato != 'all' %}&status_contrato={{ status_contrato|urlencode }}{% endif %}"
+                        style="padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 800; text-decoration: none; border: 1px solid {% if filtro_periodo.modo_periodo == 'ano' and filtro_periodo.ano_selecionado == ano_opt %}#2563eb; background: #2563eb; color: #ffffff{% else %}var(--border-color); background: var(--bg-body); color: var(--text-primary){% endif %};">
+                        {{ ano_opt }}
+                    </a>
+                    {% endfor %}
+                    <button type="button" onclick="const box=document.getElementById('gc-periodo-custom-form'); if(box){box.style.display=box.style.display==='none'?'flex':'none';}"
+                        style="padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 800; cursor: pointer; border: 1px solid {% if filtro_periodo.modo_periodo == 'personalizado' %}#7c3aed; background: #7c3aed; color: #ffffff{% else %}#c4b5fd; background: #f5f3ff; color: #6d28d9{% endif %};">
+                        📆 Período Personalizado
+                    </button>
+                    <a href="?tab=contratos&modo_periodo=tudo{% if q_contrato %}&q_contrato={{ q_contrato|urlencode }}{% endif %}{% if status_contrato and status_contrato != 'all' %}&status_contrato={{ status_contrato|urlencode }}{% endif %}"
+                        style="padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 700; text-decoration: none; border: 1px solid {% if filtro_periodo.modo_periodo == 'tudo' %}#0f766e; background: #0f766e; color: #ffffff{% else %}var(--border-color); background: var(--bg-card); color: var(--text-secondary){% endif %};">
+                        🌐 Toda a Vigência
+                    </a>
+                </div>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span style="font-size: 11.5px; font-weight: 800; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 4px 10px; border-radius: 999px;">
+                    Exibindo: {{ filtro_periodo.periodo_label }}
+                </span>
+            </div>
+
+            <form id="gc-periodo-custom-form" method="get" style="display: {% if filtro_periodo.modo_periodo == 'personalizado' %}flex{% else %}none{% endif %}; width: 100%; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 10px; border-top: 1px dashed var(--border-color);">
+                <input type="hidden" name="tab" value="contratos">
+                <input type="hidden" name="modo_periodo" value="personalizado">
+                {% if q_contrato %}<input type="hidden" name="q_contrato" value="{{ q_contrato }}">{% endif %}
+                {% if status_contrato and status_contrato != 'all' %}<input type="hidden" name="status_contrato" value="{{ status_contrato }}">{% endif %}
+                <span style="font-size: 12px; font-weight: 700; color: var(--text-secondary);">Intervalo personalizado:</span>
+                <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--text-primary);">
+                    <span>De:</span>
+                    <input type="month" name="periodo_inicio" value="{{ filtro_periodo.periodo_inicio }}" required style="padding: 6px 9px; border-radius: 7px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 12px; color: var(--text-primary);">
+                </label>
+                <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--text-primary);">
+                    <span>Até:</span>
+                    <input type="month" name="periodo_fim" value="{{ filtro_periodo.periodo_fim }}" required style="padding: 6px 9px; border-radius: 7px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 12px; color: var(--text-primary);">
+                </label>
+                <button type="submit" style="padding: 6px 14px; border-radius: 7px; border: none; background: #7c3aed; color: #ffffff; font-size: 12px; font-weight: 700; cursor: pointer;">Aplicar Período</button>
+            </form>
+        </div>
+
         <!-- Alerta Global de Empenhos / Meses Não Pagos -->
         {% if alertas_empenhos_globais %}
         <div style="background: linear-gradient(135deg, #fef2f2 0%, #fff7ed 100%); border: 1.5px solid #fca5a5; border-left: 5px solid #dc2626; border-radius: var(--radius-md); padding: 16px 20px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--shadow-sm);">
@@ -46,17 +94,17 @@
                     <span style="font-size: 22px;">🚨</span>
                     <div>
                         <h4 style="margin: 0; font-size: 14.5px; font-weight: 800; color: #991b1b;">
-                            Alerta de Empenhos / Pagamentos em Aberto ({{ alertas_empenhos_globais|length }} contrato{{ alertas_empenhos_globais|length|pluralize:"s" }})
+                            Alerta de Pagamentos em Aberto — {{ filtro_periodo.periodo_label }} ({{ alertas_empenhos_globais|length }} contrato{{ alertas_empenhos_globais|length|pluralize:"s" }})
                         </h4>
                         <span style="font-size: 12px; color: #b91c1c;">
-                            Competência atual: <strong>{{ today_month_label }}</strong> &middot; Existem meses em aberto ou sem liquidação completa.
+                            Competência atual: <strong>{{ today_month_label }}</strong> &middot; Existem meses em aberto ou sem liquidação completa no período exibido.
                         </span>
                     </div>
                 </div>
             </div>
             <div style="display: flex; flex-wrap: wrap; gap: 8px;">
                 {% for al in alertas_empenhos_globais %}
-                <a href="{% url 'core:contrato_detalhe' al.contrato_id %}" style="text-decoration: none; background: #ffffff; border: 1px solid #fecaca; border-radius: 8px; padding: 7px 12px; font-size: 12px; color: #7f1d1d; display: inline-flex; align-items: center; gap: 6px; font-weight: 700;">
+                <a href="{% url 'core:contrato_detalhe' al.contrato_id %}?{{ filtro_periodo.query_string }}" style="text-decoration: none; background: #ffffff; border: 1px solid #fecaca; border-radius: 8px; padding: 7px 12px; font-size: 12px; color: #7f1d1d; display: inline-flex; align-items: center; gap: 6px; font-weight: 700;">
                     <span>📄 Contrato {{ al.numero_contrato }}</span>
                     <span style="background: #fee2e2; color: #b91c1c; padding: 1px 7px; border-radius: 999px; font-size: 11px;">
                         {% if al.tem_alerta_mes_atual %}Mês atual não pago{% else %}{{ al.total_alertas }} mês(es) pendente(s){% endif %}
@@ -67,11 +115,11 @@
         </div>
         {% endif %}
 
-        <!-- KPIs de Contratos & Execução Financeira -->
+        <!-- KPIs de Contratos & Execução Financeira (Referentes ao Ano / Período Filtrado) -->
         <div class="metrics-grid" style="grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 14px;">
             <div class="metric-card" style="border-left: 4px solid var(--brand-primary);">
                 <div class="metric-header">
-                    <span class="metric-title" style="font-weight: 700;">Contratos Vigentes</span>
+                    <span class="metric-title" style="font-weight: 700;">Vigentes ({{ filtro_periodo.periodo_curto }})</span>
                     <div class="metric-icon-box" style="background-color: var(--brand-light); color: var(--brand-primary); font-size: 16px;">📄</div>
                 </div>
                 <div class="metric-value" style="font-size: 28px; font-weight: 800;">{{ contratos_metrics.total_vigentes }}</div>
@@ -80,38 +128,38 @@
 
             <div class="metric-card" style="border-left: 4px solid #2563eb;">
                 <div class="metric-header">
-                    <span class="metric-title" style="font-weight: 700; color: #1e40af;">Valor Mensal / Anual</span>
+                    <span class="metric-title" style="font-weight: 700; color: #1e40af;">Previsto ({{ filtro_periodo.periodo_curto }})</span>
                     <div class="metric-icon-box" style="background-color: #dbeafe; color: #2563eb; font-size: 16px;">📆</div>
                 </div>
-                <div class="metric-value" style="font-size: 20px; font-weight: 800; color: #1e40af;">{{ contratos_metrics.soma_mensal_fmt }}</div>
-                <div class="metric-footer" style="color: #2563eb;"><span>Anual: {{ contratos_metrics.soma_anual_fmt }}</span></div>
+                <div class="metric-value" style="font-size: 20px; font-weight: 800; color: #1e40af;">{{ contratos_metrics.soma_anual_fmt }}</div>
+                <div class="metric-footer" style="color: #2563eb;"><span>Mensal vigente: {{ contratos_metrics.soma_mensal_fmt }}</span></div>
             </div>
 
             <div class="metric-card" style="border-left: 4px solid #059669; background: linear-gradient(to bottom right, var(--bg-card), rgba(5,150,105,0.03));">
                 <div class="metric-header">
-                    <span class="metric-title" style="font-weight: 700; color: #065f46;">Já Pago (Quanto já foi)</span>
+                    <span class="metric-title" style="font-weight: 700; color: #065f46;">Já Pago ({{ filtro_periodo.periodo_curto }})</span>
                     <div class="metric-icon-box" style="background-color: #d1fae5; color: #059669; font-size: 16px;">✅</div>
                 </div>
                 <div class="metric-value" style="font-size: 20px; font-weight: 800; color: #065f46;">{{ contratos_metrics.soma_ja_pago_fmt }}</div>
-                <div class="metric-footer" style="color: #047857;"><span>Empenhado: {{ contratos_metrics.soma_empenhado_fmt }}</span></div>
+                <div class="metric-footer" style="color: #047857;"><span>Empenhado ({{ filtro_periodo.periodo_curto }}): {{ contratos_metrics.soma_empenhado_fmt }}</span></div>
             </div>
 
             <div class="metric-card" style="border-left: 4px solid #d97706; background: linear-gradient(to bottom right, var(--bg-card), rgba(217,119,6,0.03));">
                 <div class="metric-header">
-                    <span class="metric-title" style="font-weight: 700; color: #92400e;">Falta p/ Finalizar</span>
+                    <span class="metric-title" style="font-weight: 700; color: #92400e;">Falta p/ Finalizar ({{ filtro_periodo.periodo_curto }})</span>
                     <div class="metric-icon-box" style="background-color: #fef3c7; color: #d97706; font-size: 16px;">⏳</div>
                 </div>
                 <div class="metric-value" style="font-size: 20px; font-weight: 800; color: #92400e;">{{ contratos_metrics.soma_falta_finalizar_fmt }}</div>
-                <div class="metric-footer" style="color: #b45309;"><span>Saldo restante até fim da vigência</span></div>
+                <div class="metric-footer" style="color: #b45309;"><span>Saldo restante em {{ filtro_periodo.periodo_label }}</span></div>
             </div>
 
             <div class="metric-card" style="border-left: 4px solid {% if contratos_metrics.total_alertas_contratos > 0 %}#dc2626{% else %}#10b981{% endif %};">
                 <div class="metric-header">
-                    <span class="metric-title" style="font-weight: 700; color: {% if contratos_metrics.total_alertas_contratos > 0 %}#991b1b{% else %}#065f46{% endif %};">Alertas do Mês</span>
+                    <span class="metric-title" style="font-weight: 700; color: {% if contratos_metrics.total_alertas_contratos > 0 %}#991b1b{% else %}#065f46{% endif %};">Alertas ({{ filtro_periodo.periodo_curto }})</span>
                     <div class="metric-icon-box" style="background-color: {% if contratos_metrics.total_alertas_contratos > 0 %}#fee2e2; color: #dc2626{% else %}#d1fae5; color: #10b981{% endif %}; font-size: 16px;">{% if contratos_metrics.total_alertas_contratos > 0 %}🚨{% else %}🛡️{% endif %}</div>
                 </div>
                 <div class="metric-value" style="font-size: 28px; font-weight: 800; color: {% if contratos_metrics.total_alertas_contratos > 0 %}#b91c1c{% else %}#047857{% endif %};">{{ contratos_metrics.total_alertas_contratos }}</div>
-                <div class="metric-footer" style="color: {% if contratos_metrics.total_alertas_contratos > 0 %}#b91c1c{% else %}#047857{% endif %};"><span>{% if contratos_metrics.total_alertas_contratos > 0 %}contrato(s) com empenho em aberto{% else %}Todos os meses em dia{% endif %}</span></div>
+                <div class="metric-footer" style="color: {% if contratos_metrics.total_alertas_contratos > 0 %}#b91c1c{% else %}#047857{% endif %};"><span>{% if contratos_metrics.total_alertas_contratos > 0 %}contrato(s) com pendência no período{% else %}Todos os meses em dia{% endif %}</span></div>
             </div>
         </div>
 
@@ -119,6 +167,12 @@
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; background: var(--bg-card); padding: 16px 20px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
             <form method="get" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 1;">
                 <input type="hidden" name="tab" value="contratos">
+                <input type="hidden" name="modo_periodo" value="{{ filtro_periodo.modo_periodo }}">
+                {% if filtro_periodo.modo_periodo == 'ano' %}<input type="hidden" name="ano" value="{{ filtro_periodo.ano_selecionado }}">{% endif %}
+                {% if filtro_periodo.modo_periodo == 'personalizado' %}
+                <input type="hidden" name="periodo_inicio" value="{{ filtro_periodo.periodo_inicio }}">
+                <input type="hidden" name="periodo_fim" value="{{ filtro_periodo.periodo_fim }}">
+                {% endif %}
                 <div style="position: relative; min-width: 280px; flex: 1; max-width: 400px;">
                     <i data-lucide="search" style="position: absolute; left: 12px; top: 11px; width: 16px; height: 16px; color: var(--text-secondary);"></i>
                     <input type="text" name="q_contrato" value="{{ q_contrato }}" placeholder="Buscar nº contrato, SEI, objeto, empenho..." style="width: 100%; padding: 9px 12px 9px 36px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); font-size: 13px; color: var(--text-primary); outline: none; box-sizing: border-box;">
@@ -156,8 +210,8 @@
                         <tr style="background-color: var(--bg-body); border-bottom: 1px solid var(--border-color); color: var(--text-secondary); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.5px;">
                             <th style="padding: 12px 18px; font-weight: 700;">Contrato / Fornecedor</th>
                             <th style="padding: 12px 14px; font-weight: 700; white-space: nowrap;">Vigência</th>
-                            <th style="padding: 12px 14px; font-weight: 700; text-align: right; white-space: nowrap;">Mensal / Anual</th>
-                            <th style="padding: 12px 16px; font-weight: 700; min-width: 215px;">Execução Financeira</th>
+                            <th style="padding: 12px 14px; font-weight: 700; text-align: right; white-space: nowrap;">Mensal / {{ filtro_periodo.periodo_curto }}</th>
+                            <th style="padding: 12px 16px; font-weight: 700; min-width: 215px;">Execução Financeira ({{ filtro_periodo.periodo_curto }})</th>
                             <th style="padding: 12px 14px; font-weight: 700; text-align: center;">Situação</th>
                             <th style="padding: 12px 18px; font-weight: 700; text-align: right;">Ações</th>
                         </tr>
@@ -167,7 +221,7 @@
                         <tr style="border-bottom: 1px solid var(--border-color); transition: background-color 0.15s; {% if c.tem_alerta_mes_atual %}background-color: rgba(239, 68, 68, 0.03);{% endif %}" onmouseenter="this.style.backgroundColor='var(--bg-input)'" onmouseleave="this.style.backgroundColor='{% if c.tem_alerta_mes_atual %}rgba(239, 68, 68, 0.03){% else %}transparent{% endif %}'">
                             <td style="padding: 14px 18px; vertical-align: middle; max-width: 340px;">
                                 <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap;">
-                                    <a href="{% url 'core:contrato_detalhe' c.id %}" style="font-weight: 800; color: var(--text-primary); font-size: 14px; text-decoration: none;">
+                                    <a href="{% url 'core:contrato_detalhe' c.id %}?{{ filtro_periodo.query_string }}" style="font-weight: 800; color: var(--text-primary); font-size: 14px; text-decoration: none;">
                                         Contrato nº {{ c.numero_contrato }}
                                     </a>
                                     {% if c.status == 'vigente' %}
@@ -199,13 +253,13 @@
                                 </div>
                                 {% if c.total_meses > 0 %}
                                 <div style="font-size: 11px; color: var(--text-secondary); margin-top: 2px;">
-                                    {{ c.total_meses }} mês(es) &middot; {{ c.meses_pagos_count }} pago(s)
+                                    <strong>{{ c.meses_pagos_count }}/{{ c.total_meses }}</strong> mês(es) em {{ filtro_periodo.periodo_curto }}{% if filtro_periodo.is_filtrado and c.total_meses_global != c.total_meses %} <span style="opacity: 0.75;">({{ c.total_meses_global }}m total)</span>{% endif %}
                                 </div>
                                 {% endif %}
                             </td>
                             <td style="padding: 14px; text-align: right; vertical-align: middle; white-space: nowrap;">
                                 <div style="font-size: 13.5px; font-weight: 800; color: #1e40af;">{{ c.valor_mensal_fmt }}<span style="font-size: 10.5px; font-weight: 600; color: var(--text-secondary);">/mês</span></div>
-                                <div style="font-size: 11px; color: var(--text-secondary); margin-top: 2px;">Anual: {{ c.valor_anual_fmt }}</div>
+                                <div style="font-size: 11px; color: var(--text-secondary); margin-top: 2px;">{{ filtro_periodo.periodo_curto }}: {{ c.valor_total_contrato_fmt }}</div>
                             </td>
                             <td style="padding: 14px 16px; vertical-align: middle; min-width: 215px;">
                                 <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 800; margin-bottom: 4px;">
@@ -245,7 +299,7 @@
                             </td>
                             <td style="padding: 14px 18px; text-align: right; vertical-align: middle; white-space: nowrap;">
                                 <div style="display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end;">
-                                    <a href="{% url 'core:contrato_detalhe' c.id %}"
+                                    <a href="{% url 'core:contrato_detalhe' c.id %}?{{ filtro_periodo.query_string }}"
                                         style="padding: 5px 11px; border-radius: 6px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8; font-size: 12px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;"
                                         title="Abrir tela de detalhes, cronograma de meses, empenhos e faturas deste contrato">
                                         <i data-lucide="eye" style="width: 13px; height: 13px;"></i>
@@ -280,8 +334,8 @@
                         <tr>
                             <td colspan="6" style="padding: 40px 24px; text-align: center; color: var(--text-secondary);">
                                 <div style="font-size: 32px; margin-bottom: 8px;">📄</div>
-                                <div style="font-size: 15px; font-weight: 800; color: var(--text-primary); margin-bottom: 4px;">Nenhum contrato encontrado</div>
-                                <div style="font-size: 12.5px; margin-bottom: 14px;">Cadastre os contratos da creche com objeto, processo SEI, valores mensal/anual, empenhos e faturas.</div>
+                                <div style="font-size: 15px; font-weight: 800; color: var(--text-primary); margin-bottom: 4px;">Nenhum contrato vigente encontrado para {{ filtro_periodo.periodo_label }}</div>
+                                <div style="font-size: 12.5px; margin-bottom: 14px;">Selecione outro ano/período acima ou cadastre um novo contrato.</div>
                                 <a href="{% url 'core:contrato_novo' %}" class="primary-btn" style="padding: 9px 20px; font-size: 13px; font-weight: 700; background-color: #2563eb; color: #ffffff; border: none; border-radius: var(--radius-sm); text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
                                     + Cadastrar Primeiro Contrato
                                 </a>

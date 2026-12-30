@@ -8,9 +8,10 @@ O **Módulo de Gestão Contratual** (`/gestao-contratual/`) centraliza o acompan
 
 ## 📑 1. Aba Contratos & Faturas (`/gestao-contratual/?tab=contratos`)
 
-### 1.1. Listagem Limpa e Páginas Dedicadas
-Seguindo o mesmo padrão visual da aba de Convênios, a listagem principal exibe apenas o essencial em tabela compacta (Contrato/Fornecedor, Vigência, Mensal/Anual, barra dinâmica de Execução Financeira, Situação do mês e ações **Ver**, **ZIP**, **Editar** e **Excluir**):
-* **Página de Detalhes (`/gestao-contratual/contratos/<id>/`)**: Aberta ao clicar em **Ver**, centraliza KPIs do contrato, alertas de pagamento, barra de progresso dinâmica multi-segmento (`Financeiro R$` / `Meses` com marcador de hoje), anexos e seções expansíveis de **Meses**, **Empenhos** e **Faturas**.
+### 1.1. Listagem Limpa, Filtro Anual / Período Personalizado e Páginas Dedicadas
+Seguindo o mesmo padrão visual da aba de Convênios, a listagem principal exibe os indicadores e a tabela filtrados **por ano (padrão: ano atual)**, com seletor rápido de anos, **Período Personalizado (`De MM/AAAA` a `Até MM/AAAA`)** e opção **Toda a Vigência**:
+* **Execução Financeira por Ano / Período**: Todos os cards (*Vigentes*, *Previsto*, *Já Pago*, *Falta p/ Finalizar* e *Alertas*), a barra de execução financeira e a contagem de meses refletem exclusivamente os meses vigentes dentro do ano ou período filtrado (ex.: um contrato de 15 meses exibe `5/12` no ano atual e `0/3` no ano seguinte), tanto na listagem quanto nos detalhes e no resumo do Painel Geral.
+* **Página de Detalhes (`/gestao-contratual/contratos/<id>/`)**: Aberta ao clicar em **Ver** (preservando o filtro de período ativo), centraliza barra de filtro anual/personalizado, KPIs do período, alertas de pagamento, barra de progresso dinâmica multi-segmento (`Financeiro R$` / `Meses` com marcador de hoje), anexos e seções expansíveis de **Meses**, **Empenhos** e **Faturas**.
 * **Página de Criação / Edição (`/gestao-contratual/contratos/novo/` e `/gestao-contratual/contratos/<id>/editar/`)**: Formulário dedicado em página própria para cadastro/edição de dados contratuais, valores mensal/anual com máscara monetária (`Valor Mensal × 12`), múltiplos empenhos e anexos.
 
 ### 1.2. Múltiplos Empenhos Dinâmicos e Cronograma de Meses (`EmpenhoContrato`)

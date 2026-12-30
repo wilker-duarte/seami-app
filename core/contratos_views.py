@@ -138,6 +138,74 @@ def normalizar_empenhos_fatura(fat):
     return itens
 
 
+def parse_filtro_periodo_contratos(request, today, anos_disponiveis=None, fallback_primeiro_ano=False):
+    """
+    Analisa os parâmetros GET de filtro temporal do Módulo VI (Gestão Contratual):
+      - modo_periodo: 'ano' (padrão: ano atual), 'personalizado' (YYYY-MM a YYYY-MM) ou 'tudo' (toda a vigência)
+      - ano: inteiro (padrão: today.year)
+      - periodo_inicio / periodo_fim: 'YYYY-MM'
+    Retorna dicionário padronizado com ym_inicio, ym_fim, rótulos e query_string para preservar navegação.
+    """
+    anos_int = sorted({int(a) for a in (anos_disponiveis or []) if str(a).isdigit()})
+    modo_raw = (request.GET.get('modo_periodo') or '').strip().lower()
+    p_ini_raw = (request.GET.get('periodo_inicio') or '').strip()
+    p_fim_raw = (request.GET.get('periodo_fim') or '').strip()
+    ano_raw = (request.GET.get('ano') or '').strip()
+
+    if modo_raw not in ('ano', 'personalizado', 'tudo'):
+        if p_ini_raw or p_fim_raw:
+            modo = 'personalizado'
+        else:
+            modo = 'ano'
+    else:
+        modo = modo_raw
+
+    if ano_raw.isdigit():
+        ano_sel = int(ano_raw)
+    else:
+        if fallback_primeiro_ano and anos_int and today.year not in anos_int:
+            # Escolhe o ano mais próximo do ano atual dentro da vigência do contrato
+            ano_sel = min(anos_int, key=lambda y: abs(y - today.year))
+        else:
+            ano_sel = today.year
+
+    if modo == 'personalizado':
+        ym_ini = parse_competencia_ym(p_ini_raw) or f"{ano_sel:04d}-01"
+        ym_fim = parse_competencia_ym(p_fim_raw) or f"{ano_sel:04d}-12"
+        if ym_ini > ym_fim:
+            ym_ini, ym_fim = ym_fim, ym_ini
+        ini_mm, ini_ab = format_competencia_br(ym_ini)
+        fim_mm, fim_ab = format_competencia_br(ym_fim)
+        periodo_label = f"{ini_ab} a {fim_ab}" if ym_ini != ym_fim else ini_ab
+        periodo_curto = f"{ini_mm}–{fim_mm}" if ym_ini != ym_fim else ini_mm
+        qs = f"modo_periodo=personalizado&periodo_inicio={ym_ini}&periodo_fim={ym_fim}"
+    elif modo == 'tudo':
+        ym_ini = None
+        ym_fim = None
+        periodo_label = 'Toda a Vigência'
+        periodo_curto = 'Vigência Total'
+        qs = 'modo_periodo=tudo'
+    else:
+        ym_ini = f"{ano_sel:04d}-01"
+        ym_fim = f"{ano_sel:04d}-12"
+        periodo_label = f"Ano {ano_sel}"
+        periodo_curto = str(ano_sel)
+        qs = f"modo_periodo=ano&ano={ano_sel}"
+
+    return {
+        'modo_periodo': modo,
+        'ano_selecionado': ano_sel,
+        'periodo_inicio': ym_ini or f"{ano_sel:04d}-01",
+        'periodo_fim': ym_fim or f"{ano_sel:04d}-12",
+        'ym_inicio': ym_ini,
+        'ym_fim': ym_fim,
+        'periodo_label': periodo_label,
+        'periodo_curto': periodo_curto,
+        'query_string': qs,
+        'is_filtrado': bool(ym_ini or ym_fim),
+    }
+
+
 def _normalizar_competencias_encerradas(contrato):
     """Retorna conjunto de chaves normalizadas ('YYYY-MM' ou raw) das competências finalizadas manualmente."""
     raw_list = getattr(contrato, 'competencias_encerradas', None) or []
@@ -152,11 +220,15 @@ def _normalizar_competencias_encerradas(contrato):
     return res
 
 
-def calcular_resumo_financeiro_contrato(contrato, today=None):
+def calcular_resumo_financeiro_contrato(contrato, today=None, ym_inicio=None, ym_fim=None):
     """
     Calcula a visão completa de empenhos, cronograma mensal até o final do contrato,
     identificação de meses pagos (antes ou depois do mês atual), alertas de empenhos
     do mês não pago e totais ('quanto já foi' vs 'quanto falta para finalizar').
+    Quando ym_inicio / ym_fim são informados (ex.: ano atual ou período personalizado),
+    todos os indicadores de execução, cards e contagens de meses refletem exclusivamente
+    o período filtrado (ex.: 5/12 em 2026 e 0/3 em 2027), preservando os totais globais
+    em *_global para referência e validações.
     """
     if today is None:
         today = timezone.localdate()
@@ -545,54 +617,20 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
             'mes_completo_lancado': mes_completo_lancado_m,
         })
 
-    # 4. Consolida "Quanto já foi" e "Quanto falta para finalizar" (dinâmico em relação ao todo)
+    # 4. Consolida totais globais da vigência inteira e recorte exato pelo período filtrado (ano / personalizado)
     soma_faturas_pagas_total = sum(
         (Decimal(f.valor or 0) for f in faturas_objs if f.status == StatusFaturaContrato.PAGA),
         Decimal('0.00')
     )
     if len(faturas_objs) > 0:
-        valor_ja_pago = max(soma_pago_cronograma, soma_faturas_pagas_total)
+        valor_ja_pago_global = max(soma_pago_cronograma, soma_faturas_pagas_total)
     else:
-        valor_ja_pago = max(soma_pago_cronograma, total_liquidado_empenhos)
-    valor_falta_finalizar = max(Decimal('0.00'), valor_total_contrato - valor_ja_pago)
-    pct_empenhado_total = (
-        min(100.0, round(float((total_empenhado / valor_total_contrato) * Decimal('100')), 1))
-        if valor_total_contrato > 0 else 0.0
-    )
-    pct_executado = (
-        min(100.0, round(float((valor_ja_pago / valor_total_contrato) * Decimal('100')), 1))
-        if valor_total_contrato > 0
-        else 0.0
-    )
-    valor_empenhado_pendente = max(Decimal('0.00'), total_empenhado - valor_ja_pago)
-    pct_empenhado_pendente = (
-        min(max(0.0, round(100.0 - pct_executado, 1)), round(float((valor_empenhado_pendente / valor_total_contrato) * Decimal('100')), 1))
-        if valor_total_contrato > 0
-        else 0.0
-    )
-    pct_falta = max(0.0, round(100.0 - pct_executado, 1))
-    meses_ate_hoje = sum(1 for m in cronograma_meses if m['posicao'] in ('anterior', 'atual'))
-    pct_tempo_decorrido = (
-        min(100.0, round((meses_ate_hoje / total_meses) * 100.0, 1))
-        if total_meses > 0
-        else 0.0
-    )
-    pct_meses_pagos = (
-        min(100.0, round((meses_pagos_count / total_meses) * 100.0, 1))
-        if total_meses > 0
-        else 0.0
-    )
-    if len(meses_alerta) > 0:
-        ritmo_status = 'atrasado'
-        ritmo_label = 'Atenção: pendência no mês'
-    elif pct_executado > pct_tempo_decorrido + 2:
-        ritmo_status = 'adiantado'
-        ritmo_label = 'Adiantado no cronograma'
-    else:
-        ritmo_status = 'em_dia'
-        ritmo_label = 'Em dia com a vigência'
+        valor_ja_pago_global = max(soma_pago_cronograma, total_liquidado_empenhos)
 
-    meses_restantes_count = max(0, total_meses - meses_pagos_count)
+    valor_total_contrato_global = valor_total_contrato
+    total_meses_global = total_meses
+    meses_pagos_global = meses_pagos_count
+    cronograma_meses_global = cronograma_meses
 
     # 5. Agrupa cronograma mês a mês por ANO (essencial para contratos longos de até 10 anos)
     alertas_por_ano = {}
@@ -602,10 +640,12 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
             alertas_por_ano[al_ano] = alertas_por_ano.get(al_ano, 0) + 1
 
     crono_anos_map = {}
-    for m_item in cronograma_meses:
+    for m_item in cronograma_meses_global:
         ano_k = (m_item.get('ym') or '')[:4] or str(today.year)
         crono_anos_map.setdefault(ano_k, []).append(m_item)
 
+    ano_ini_filtro = (ym_inicio or '')[:4]
+    ano_fim_filtro = (ym_fim or '')[:4]
     cronograma_por_ano = []
     for ano_k in sorted(crono_anos_map.keys()):
         ms_ano = crono_anos_map[ano_k]
@@ -616,6 +656,7 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
         al_ano = alertas_por_ano.get(ano_k, 0)
         s_prev_ano = sum((Decimal(str(m['valor_previsto'])) for m in ms_ano), Decimal('0.00'))
         s_pago_ano = sum((Decimal(str(m['valor_pago'])) for m in ms_ano), Decimal('0.00'))
+        s_falta_ano = sum((Decimal(str(m['valor_falta'])) for m in ms_ano), Decimal('0.00'))
         pct_pago_ano = (
             min(100.0, round(float((s_pago_ano / s_prev_ano) * Decimal('100')), 1))
             if s_prev_ano > 0 else (100.0 if pagos_m_ano == tot_m_ano and tot_m_ano > 0 else 0.0)
@@ -623,6 +664,10 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
         pct_meses_ano = min(100.0, round((pagos_m_ano / tot_m_ano) * 100.0, 1)) if tot_m_ano > 0 else 0.0
         prox_aberto = next((m for m in ms_ano if not m['mes_completo_lancado']), ms_ano[0] if ms_ano else None)
         is_ano_atual = (ano_k == str(today.year))
+        if ano_ini_filtro or ano_fim_filtro:
+            exp_padrao = bool((not ano_ini_filtro or ano_k >= ano_ini_filtro) and (not ano_fim_filtro or ano_k <= ano_fim_filtro))
+        else:
+            exp_padrao = bool(is_ano_atual or al_ano > 0)
         cronograma_por_ano.append({
             'ano': ano_k,
             'meses': ms_ano,
@@ -635,10 +680,12 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
             'soma_previsto_fmt': format_brl(s_prev_ano),
             'soma_pago': float(s_pago_ano),
             'soma_pago_fmt': format_brl(s_pago_ano),
+            'soma_falta': float(s_falta_ano),
+            'soma_falta_fmt': format_brl(s_falta_ano),
             'pct_pago_ano': pct_pago_ano,
             'pct_meses_pagos': pct_meses_ano,
             'is_ano_atual': is_ano_atual,
-            'expandido_padrao': bool(is_ano_atual or al_ano > 0),
+            'expandido_padrao': exp_padrao,
             'mes_sugerido_input': prox_aberto['mm_yyyy'] if prox_aberto else f"01/{ano_k}",
             'valor_sugerido_raw': (
                 prox_aberto['valor_falta_lancar_raw']
@@ -649,48 +696,141 @@ def calcular_resumo_financeiro_contrato(contrato, today=None):
     if cronograma_por_ano and not any(a['expandido_padrao'] for a in cronograma_por_ano):
         cronograma_por_ano[0]['expandido_padrao'] = True
 
+    # 6. Recorte dos KPIs e barra de execução para o período filtrado (ano atual, ano selecionado ou personalizado)
+    if ym_inicio or ym_fim:
+        cronograma_p = [
+            m for m in cronograma_meses_global
+            if (not ym_inicio or m['ym'] >= ym_inicio) and (not ym_fim or m['ym'] <= ym_fim)
+        ]
+        total_meses_p = len(cronograma_p)
+        meses_pagos_p = sum(1 for m in cronograma_p if m['esta_pago'])
+        meses_pagos_antes_p = sum(1 for m in cronograma_p if m['esta_pago'] and m['posicao'] == 'anterior')
+        meses_pagos_depois_p = sum(1 for m in cronograma_p if m['esta_pago'] and m['posicao'] == 'futuro')
+        meses_alerta_p = [
+            a for a in meses_alerta
+            if (not ym_inicio or a['ym'] >= ym_inicio) and (not ym_fim or a['ym'] <= ym_fim)
+        ]
+        tem_alerta_mes_atual_p = any(a['posicao'] == 'atual' for a in meses_alerta_p)
+        mes_atual_pago_p = any(m['posicao'] == 'atual' and m['esta_pago'] for m in cronograma_p)
+
+        valor_total_p = sum((Decimal(str(m['valor_previsto'])) for m in cronograma_p), Decimal('0.00'))
+        valor_ja_pago_p = sum((Decimal(str(m['valor_pago'])) for m in cronograma_p), Decimal('0.00'))
+        valor_falta_p = sum((Decimal(str(m['valor_falta'])) for m in cronograma_p), Decimal('0.00'))
+        total_empenhado_p = sum((Decimal(str(m['valor_empenhado'])) for m in cronograma_p), Decimal('0.00'))
+    else:
+        cronograma_p = cronograma_meses_global
+        total_meses_p = total_meses_global
+        meses_pagos_p = meses_pagos_global
+        meses_pagos_antes_p = meses_pagos_antes_count
+        meses_pagos_depois_p = meses_pagos_depois_count
+        meses_alerta_p = meses_alerta
+        tem_alerta_mes_atual_p = tem_alerta_mes_atual
+        mes_atual_pago_p = mes_atual_pago
+
+        valor_total_p = valor_total_contrato_global
+        valor_ja_pago_p = valor_ja_pago_global
+        valor_falta_p = (
+            sum((Decimal(str(m['valor_falta'])) for m in cronograma_meses_global), Decimal('0.00'))
+            if len(cronograma_meses_global) > 0
+            else max(Decimal('0.00'), valor_total_contrato_global - valor_ja_pago_global)
+        )
+        total_empenhado_p = total_empenhado
+
+    pct_empenhado_total_p = (
+        min(100.0, round(float((total_empenhado_p / valor_total_p) * Decimal('100')), 1))
+        if valor_total_p > 0 else 0.0
+    )
+    pct_executado_p = (
+        min(100.0, round(float((valor_ja_pago_p / valor_total_p) * Decimal('100')), 1))
+        if valor_total_p > 0
+        else (100.0 if (total_meses_p > 0 and meses_pagos_p == total_meses_p) else 0.0)
+    )
+    valor_empenhado_pendente_p = max(Decimal('0.00'), total_empenhado_p - valor_ja_pago_p)
+    pct_empenhado_pendente_p = (
+        min(max(0.0, round(100.0 - pct_executado_p, 1)), round(float((valor_empenhado_pendente_p / valor_total_p) * Decimal('100')), 1))
+        if valor_total_p > 0
+        else 0.0
+    )
+    pct_falta_p = max(0.0, round(100.0 - pct_executado_p, 1)) if total_meses_p > 0 else 0.0
+    meses_ate_hoje_p = sum(1 for m in cronograma_p if m['posicao'] in ('anterior', 'atual'))
+    pct_tempo_decorrido_p = (
+        min(100.0, round((meses_ate_hoje_p / total_meses_p) * 100.0, 1))
+        if total_meses_p > 0
+        else 0.0
+    )
+    pct_meses_pagos_p = (
+        min(100.0, round((meses_pagos_p / total_meses_p) * 100.0, 1))
+        if total_meses_p > 0
+        else 0.0
+    )
+    if len(meses_alerta_p) > 0:
+        ritmo_status = 'atrasado'
+        ritmo_label = 'Atenção: pendência no período'
+    elif total_meses_p == 0:
+        ritmo_status = 'em_dia'
+        ritmo_label = 'Sem vigência neste período'
+    elif pct_executado_p > pct_tempo_decorrido_p + 2:
+        ritmo_status = 'adiantado'
+        ritmo_label = 'Adiantado no cronograma'
+    else:
+        ritmo_status = 'em_dia'
+        ritmo_label = 'Em dia com o período'
+
+    meses_restantes_p = max(0, total_meses_p - meses_pagos_p)
+
     return {
         'empenhos': empenhos_list,
         'total_empenhos': len(empenhos_list),
-        'cronograma_meses': cronograma_meses,
+        'cronograma_meses': cronograma_p,
+        'cronograma_meses_global': cronograma_meses_global,
         'cronograma_por_ano': cronograma_por_ano,
         'total_anos_contrato': len(cronograma_por_ano),
-        'total_meses': total_meses,
-        'meses_pagos_count': meses_pagos_count,
-        'meses_pagos_antes_count': meses_pagos_antes_count,
-        'meses_pagos_depois_count': meses_pagos_depois_count,
-        'meses_restantes_count': meses_restantes_count,
+        'vigente_no_periodo': total_meses_p > 0,
+        'total_meses': total_meses_p,
+        'total_meses_global': total_meses_global,
+        'meses_pagos_count': meses_pagos_p,
+        'meses_pagos_global': meses_pagos_global,
+        'meses_pagos_antes_count': meses_pagos_antes_p,
+        'meses_pagos_depois_count': meses_pagos_depois_p,
+        'meses_restantes_count': meses_restantes_p,
         'mes_atual_ym': atual_ym,
-        'mes_atual_pago': mes_atual_pago,
-        'meses_alerta': meses_alerta,
-        'total_alertas': len(meses_alerta),
-        'tem_alerta': len(meses_alerta) > 0,
-        'tem_alerta_mes_atual': tem_alerta_mes_atual,
-        'valor_total_contrato': valor_total_contrato,
-        'valor_total_contrato_fmt': format_brl(valor_total_contrato),
-        'total_empenhado': total_empenhado,
-        'total_empenhado_fmt': format_brl(total_empenhado),
-        'pct_empenhado_total': pct_empenhado_total,
-        'valor_empenhado_pendente': valor_empenhado_pendente,
-        'valor_empenhado_pendente_fmt': format_brl(valor_empenhado_pendente),
-        'valor_ja_pago': valor_ja_pago,
-        'valor_ja_pago_fmt': format_brl(valor_ja_pago),
-        'valor_falta_finalizar': valor_falta_finalizar,
-        'valor_falta_finalizar_fmt': format_brl(valor_falta_finalizar),
-        'pct_executado': pct_executado,
-        'pct_empenhado_pendente': pct_empenhado_pendente,
-        'pct_falta': pct_falta,
-        'pct_tempo_decorrido': pct_tempo_decorrido,
-        'pct_meses_pagos': pct_meses_pagos,
+        'mes_atual_pago': mes_atual_pago_p,
+        'meses_alerta': meses_alerta_p,
+        'total_alertas': len(meses_alerta_p),
+        'tem_alerta': len(meses_alerta_p) > 0,
+        'tem_alerta_mes_atual': tem_alerta_mes_atual_p,
+        'valor_total_contrato': valor_total_p,
+        'valor_total_contrato_fmt': format_brl(valor_total_p),
+        'valor_total_contrato_global': valor_total_contrato_global,
+        'valor_total_contrato_global_fmt': format_brl(valor_total_contrato_global),
+        'total_empenhado': total_empenhado_p,
+        'total_empenhado_fmt': format_brl(total_empenhado_p),
+        'total_empenhado_global': total_empenhado,
+        'total_empenhado_global_fmt': format_brl(total_empenhado),
+        'pct_empenhado_total': pct_empenhado_total_p,
+        'valor_empenhado_pendente': valor_empenhado_pendente_p,
+        'valor_empenhado_pendente_fmt': format_brl(valor_empenhado_pendente_p),
+        'valor_ja_pago': valor_ja_pago_p,
+        'valor_ja_pago_fmt': format_brl(valor_ja_pago_p),
+        'valor_falta_finalizar': valor_falta_p,
+        'valor_falta_finalizar_fmt': format_brl(valor_falta_p),
+        'pct_executado': pct_executado_p,
+        'pct_empenhado_pendente': pct_empenhado_pendente_p,
+        'pct_falta': pct_falta_p,
+        'pct_tempo_decorrido': pct_tempo_decorrido_p,
+        'pct_meses_pagos': pct_meses_pagos_p,
         'ritmo_status': ritmo_status,
         'ritmo_label': ritmo_label,
     }
 
 
-def build_contratos_dashboard_summary(today=None):
-    """Resumo consolidado de contratos e empenhos para exibição no Painel Geral."""
+def build_contratos_dashboard_summary(today=None, ym_inicio=None, ym_fim=None):
+    """Resumo consolidado de contratos e empenhos (referente ao ano atual por padrão) para exibição no Painel Geral."""
     if today is None:
         today = timezone.localdate()
+    if ym_inicio is None and ym_fim is None:
+        ym_inicio = f"{today.year:04d}-01"
+        ym_fim = f"{today.year:04d}-12"
 
     contratos = list(
         Contrato.objects.all()
@@ -709,9 +849,11 @@ def build_contratos_dashboard_summary(today=None):
     contratos_resumo_list = []
 
     for c in vigentes:
-        fin = calcular_resumo_financeiro_contrato(c, today=today)
+        fin = calcular_resumo_financeiro_contrato(c, today=today, ym_inicio=ym_inicio, ym_fim=ym_fim)
+        if not fin['vigente_no_periodo']:
+            continue
         soma_mensal_vigente += Decimal(c.valor_mensal or 0)
-        soma_anual_vigente += Decimal(c.valor_anual or 0)
+        soma_anual_vigente += fin['valor_total_contrato']
         soma_total_contratos += fin['valor_total_contrato']
         soma_ja_pago += fin['valor_ja_pago']
         soma_falta_finalizar += fin['valor_falta_finalizar']
@@ -773,8 +915,9 @@ def build_contratos_dashboard_summary(today=None):
     )
 
     return {
+        'ano_referencia': today.year,
         'total_contratos': len(contratos),
-        'total_vigentes': len(vigentes),
+        'total_vigentes': len(contratos_resumo_list),
         'soma_mensal_fmt': format_brl(soma_mensal_vigente),
         'soma_anual_fmt': format_brl(soma_anual_vigente),
         'soma_total_contratos_fmt': format_brl(soma_total_contratos),
@@ -839,13 +982,13 @@ def parse_optional_date(val):
     return None
 
 
-def montar_dados_contrato(c, today=None):
-    """Monta dicionário completo de um contrato (resumo financeiro, empenhos, meses, faturas agrupadas e anexos)."""
+def montar_dados_contrato(c, today=None, ym_inicio=None, ym_fim=None):
+    """Monta dicionário completo de um contrato (resumo financeiro do período/ano, empenhos, meses, faturas agrupadas e anexos)."""
     if today is None:
         today = timezone.localdate()
 
     faturas_objs = list(c.faturas.all().order_by('-data_emissao', '-id'))
-    fin_c = calcular_resumo_financeiro_contrato(c, today=today)
+    fin_c = calcular_resumo_financeiro_contrato(c, today=today, ym_inicio=ym_inicio, ym_fim=ym_fim)
 
     faturas_list = []
     faturas_grupos_map = {}
@@ -1014,6 +1157,12 @@ def montar_dados_contrato(c, today=None):
             if meta_ano_dec > 0 else (100.0 if s_pago_ano > 0 else 0.0)
         )
         is_ano_atual_f = (ano_k == str(today.year))
+        ano_ini_f = (ym_inicio or '')[:4]
+        ano_fim_f = (ym_fim or '')[:4]
+        if ano_ini_f or ano_fim_f:
+            exp_padrao_f = bool((not ano_ini_f or ano_k >= ano_ini_f) and (not ano_fim_f or ano_k <= ano_fim_f))
+        else:
+            exp_padrao_f = bool(is_ano_atual_f)
         faturas_por_ano.append({
             'ano': ano_k,
             'meses_faturas': meses_f_ano,
@@ -1032,7 +1181,7 @@ def montar_dados_contrato(c, today=None):
             'valor_meta_ano_fmt': format_brl(meta_ano_dec),
             'pct_pago_ano': pct_pago_f_ano,
             'is_ano_atual': is_ano_atual_f,
-            'expandido_padrao': bool(is_ano_atual_f),
+            'expandido_padrao': exp_padrao_f,
             'mes_sugerido_input': crono_a['mes_sugerido_input'] if crono_a else (f"01/{ano_k}" if ano_k.isdigit() else ''),
             'valor_sugerido_raw': crono_a['valor_sugerido_raw'] if crono_a else format_brl_num(valor_meta_mensal_c),
         })
@@ -1142,10 +1291,14 @@ def montar_dados_contrato(c, today=None):
         'total_empenhos': fin_c['total_empenhos'],
         'pct_empenhado_total': fin_c['pct_empenhado_total'],
         'cronograma_meses': fin_c['cronograma_meses'],
+        'cronograma_meses_global': fin_c['cronograma_meses_global'],
         'cronograma_por_ano': fin_c['cronograma_por_ano'],
         'total_anos_contrato': fin_c['total_anos_contrato'],
+        'vigente_no_periodo': fin_c['vigente_no_periodo'],
         'total_meses': fin_c['total_meses'],
+        'total_meses_global': fin_c['total_meses_global'],
         'meses_pagos_count': fin_c['meses_pagos_count'],
+        'meses_pagos_global': fin_c['meses_pagos_global'],
         'meses_pagos_antes_count': fin_c['meses_pagos_antes_count'],
         'meses_pagos_depois_count': fin_c['meses_pagos_depois_count'],
         'meses_restantes_count': fin_c['meses_restantes_count'],
@@ -1155,8 +1308,12 @@ def montar_dados_contrato(c, today=None):
         'total_alertas': fin_c['total_alertas'],
         'tem_alerta': fin_c['tem_alerta'],
         'tem_alerta_mes_atual': fin_c['tem_alerta_mes_atual'],
+        'valor_total_contrato': float(fin_c['valor_total_contrato']),
         'valor_total_contrato_fmt': fin_c['valor_total_contrato_fmt'],
+        'valor_total_contrato_global': float(fin_c['valor_total_contrato_global']),
+        'valor_total_contrato_global_fmt': fin_c['valor_total_contrato_global_fmt'],
         'total_empenhado_fmt': fin_c['total_empenhado_fmt'],
+        'total_empenhado_global_fmt': fin_c['total_empenhado_global_fmt'],
         'valor_empenhado_pendente_fmt': fin_c['valor_empenhado_pendente_fmt'],
         'valor_ja_pago_fmt': fin_c['valor_ja_pago_fmt'],
         'valor_falta_finalizar_fmt': fin_c['valor_falta_finalizar_fmt'],
@@ -1173,17 +1330,36 @@ def montar_dados_contrato(c, today=None):
 @login_required
 @gestao_contratual_required
 def contrato_detalhe_view(request, contrato_id):
-    """Página dedicada com todos os detalhes, barra dinâmica, meses, empenhos e faturas de um contrato."""
+    """Página dedicada com todos os detalhes, barra dinâmica por ano/período, meses, empenhos e faturas de um contrato."""
     today = timezone.localdate()
     contrato_obj = get_object_or_404(
         Contrato.objects.prefetch_related('faturas', 'anexos', 'empenhos'),
         id=contrato_id
     )
-    contrato_data = montar_dados_contrato(contrato_obj, today=today)
+    # Coleta os anos existentes na vigência deste contrato para montar o filtro anual
+    fin_anos_ref = calcular_resumo_financeiro_contrato(contrato_obj, today=today)
+    anos_contrato = [int(a['ano']) for a in fin_anos_ref['cronograma_por_ano'] if str(a['ano']).isdigit()]
+    if not anos_contrato:
+        anos_contrato = [today.year]
+
+    filtro_periodo = parse_filtro_periodo_contratos(
+        request,
+        today=today,
+        anos_disponiveis=anos_contrato,
+        fallback_primeiro_ano=True,
+    )
+    contrato_data = montar_dados_contrato(
+        contrato_obj,
+        today=today,
+        ym_inicio=filtro_periodo['ym_inicio'],
+        ym_fim=filtro_periodo['ym_fim'],
+    )
     context = {
         'active_tab': 'gestao_contratual',
         'active_module': 'contratos',
         'c': contrato_data,
+        'filtro_periodo': filtro_periodo,
+        'anos_contrato': anos_contrato,
         'today': today.isoformat(),
         'today_ym': f"{today.year:04d}-{today.month:02d}",
         'today_month_label': f"{MONTH_ABBREV_PT[today.month]}/{today.year}",
@@ -1262,10 +1438,39 @@ def gestao_contratual_view(request):
 
     all_contratos = list(Contrato.objects.all().prefetch_related('faturas', 'empenhos'))
     total_contratos_geral = len(all_contratos)
-    contratos_vigentes = [c for c in all_contratos if c.status in (StatusContrato.VIGENTE, StatusContrato.EM_RENOVACAO)]
-    soma_mensal_vigente = sum((c.valor_mensal or Decimal('0.00')) for c in contratos_vigentes)
-    soma_anual_vigente = sum((c.valor_anual or Decimal('0.00')) for c in contratos_vigentes)
 
+    # Coleta todos os anos cobertos pelos contratos cadastrados (para o seletor de ano)
+    anos_set_global = {today.year}
+    for c_yr in all_contratos:
+        if c_yr.data_inicio and c_yr.data_fim:
+            for y_i in range(c_yr.data_inicio.year, min(c_yr.data_fim.year, c_yr.data_inicio.year + 15) + 1):
+                anos_set_global.add(y_i)
+        elif c_yr.data_inicio:
+            anos_set_global.add(c_yr.data_inicio.year)
+        for f_yr in c_yr.faturas.all():
+            ym_fy = parse_competencia_ym(f_yr.competencia)
+            if ym_fy and ym_fy[:4].isdigit():
+                anos_set_global.add(int(ym_fy[:4]))
+        for e_yr in c_yr.empenhos.all():
+            ci_ey = parse_competencia_ym(e_yr.competencia_inicio)
+            cf_ey = parse_competencia_ym(e_yr.competencia_fim) or ci_ey
+            if ci_ey and ci_ey[:4].isdigit():
+                anos_set_global.add(int(ci_ey[:4]))
+            if cf_ey and cf_ey[:4].isdigit():
+                anos_set_global.add(int(cf_ey[:4]))
+    anos_disponiveis = sorted(anos_set_global)
+
+    filtro_periodo = parse_filtro_periodo_contratos(
+        request,
+        today=today,
+        anos_disponiveis=anos_disponiveis,
+    )
+    ym_ini_f = filtro_periodo['ym_inicio']
+    ym_fim_f = filtro_periodo['ym_fim']
+
+    contratos_vigentes_periodo = []
+    soma_mensal_vigente = Decimal('0.00')
+    soma_previsto_periodo = Decimal('0.00')
     total_faturas_geral = 0
     total_faturas_pagas = 0
     total_faturas_pendentes = 0
@@ -1277,8 +1482,11 @@ def gestao_contratual_view(request):
     alertas_empenhos_globais = []
 
     for c_all in all_contratos:
-        fin_all = calcular_resumo_financeiro_contrato(c_all, today=today)
-        if c_all.status in (StatusContrato.VIGENTE, StatusContrato.EM_RENOVACAO):
+        fin_all = calcular_resumo_financeiro_contrato(c_all, today=today, ym_inicio=ym_ini_f, ym_fim=ym_fim_f)
+        if c_all.status in (StatusContrato.VIGENTE, StatusContrato.EM_RENOVACAO) and fin_all['vigente_no_periodo']:
+            contratos_vigentes_periodo.append(c_all)
+            soma_mensal_vigente += (c_all.valor_mensal or Decimal('0.00'))
+            soma_previsto_periodo += fin_all['valor_total_contrato']
             soma_ja_pago_global += fin_all['valor_ja_pago']
             soma_falta_global += fin_all['valor_falta_finalizar']
             soma_empenhado_global += fin_all['total_empenhado']
@@ -1292,6 +1500,10 @@ def gestao_contratual_view(request):
                     'total_alertas': fin_all['total_alertas'],
                 })
         for f_all in c_all.faturas.all():
+            ym_fa = parse_competencia_ym(f_all.competencia)
+            if (ym_ini_f or ym_fim_f) and ym_fa:
+                if (ym_ini_f and ym_fa < ym_ini_f) or (ym_fim_f and ym_fa > ym_fim_f):
+                    continue
             total_faturas_geral += 1
             if f_all.status == StatusFaturaContrato.PAGA:
                 total_faturas_pagas += 1
@@ -1300,7 +1512,14 @@ def gestao_contratual_view(request):
                 total_faturas_pendentes += 1
                 soma_faturas_pendentes += (f_all.valor or Decimal('0.00'))
 
-    contratos_cards = [montar_dados_contrato(c, today=today) for c in contratos_qs]
+    contratos_cards_all = [
+        montar_dados_contrato(c, today=today, ym_inicio=ym_ini_f, ym_fim=ym_fim_f)
+        for c in contratos_qs
+    ]
+    if filtro_periodo['is_filtrado']:
+        contratos_cards = [x for x in contratos_cards_all if x['vigente_no_periodo']]
+    else:
+        contratos_cards = contratos_cards_all
 
     contratos_report_data = [
         {
@@ -1417,6 +1636,8 @@ def gestao_contratual_view(request):
         'active_module': subtab,
         'subtab': subtab,
         'today': today.isoformat(),
+        'filtro_periodo': filtro_periodo,
+        'anos_disponiveis': anos_disponiveis,
         'q_contrato': q_contrato,
         'status_contrato': status_contrato,
         'status_contrato_choices': StatusContrato.choices,
@@ -1430,9 +1651,9 @@ def gestao_contratual_view(request):
         'alertas_empenhos_globais': alertas_empenhos_globais,
         'contratos_metrics': {
             'total_contratos': total_contratos_geral,
-            'total_vigentes': len(contratos_vigentes),
+            'total_vigentes': len(contratos_vigentes_periodo),
             'soma_mensal_fmt': format_brl(soma_mensal_vigente),
-            'soma_anual_fmt': format_brl(soma_anual_vigente),
+            'soma_anual_fmt': format_brl(soma_previsto_periodo),
             'soma_empenhado_fmt': format_brl(soma_empenhado_global),
             'soma_ja_pago_fmt': format_brl(soma_ja_pago_global),
             'soma_falta_finalizar_fmt': format_brl(soma_falta_global),
